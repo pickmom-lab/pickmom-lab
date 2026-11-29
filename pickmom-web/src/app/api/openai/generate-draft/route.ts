@@ -38,8 +38,8 @@ export async function POST(request: NextRequest) {
   const notes = text(body.notes, 12000);
   const tips = text(body.tips, 2000);
 
-  if (!keyword || !notes) {
-    return NextResponse.json({ error: "핵심 키워드와 경험·자료를 입력해 주세요." }, { status: 400 });
+  if (!keyword) {
+    return NextResponse.json({ error: "핵심 키워드를 입력해 주세요." }, { status: 400 });
   }
   if (!categories.includes(category) || !purposes.includes(purpose)) {
     return NextResponse.json({ error: "카테고리 또는 콘텐츠 유형이 올바르지 않습니다." }, { status: 400 });
