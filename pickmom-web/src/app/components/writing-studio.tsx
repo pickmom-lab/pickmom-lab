@@ -214,7 +214,7 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
     }
   };
   const generateWithGemini = async () => {
-    if (!keyword.trim() || !notes.trim()) { setGenerationError("핵심 키워드와 경험·자료를 먼저 입력해 주세요."); return; }
+    if (!keyword.trim()) { setGenerationError("핵심 키워드를 입력해 주세요."); return; }
     setGenerating(true); setGenerationError(""); setExternalStatus("");
     try {
       const response = await fetch("/api/gemini/generate-draft", {
@@ -264,7 +264,7 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
   };
   return <section className="mx-auto max-w-4xl space-y-5 pb-8">
     <div className="rounded-2xl border border-[#ECE8EA] bg-white p-5">
-      <div className="flex items-center justify-between"><div><p className="text-xs font-semibold text-[#80678F]">PICKMOM LAB · WRITING FLOW</p><h2 className="mt-1 font-semibold">키워드 조사부터 원고 완성까지</h2></div><span className="text-xs text-[#918995]">STEP {step}/3</span></div>
+      <div className="flex items-center justify-between"><div><p className="text-xs font-semibold text-[#80678F]">PICKMOM LAB · WRITING FLOW</p><h2 className="mt-1 font-semibold">키워드만으로 검색형 글 만들기</h2></div><span className="text-xs text-[#918995]">STEP {step}/3</span></div>
       <div className="mt-4 grid grid-cols-3 gap-2">{["주제·유형", "내 경험·자료", "원고 편집"].map((x,i)=><button key={x} onClick={()=>setStep((i+1) as 1|2|3)} className={`rounded-lg p-2.5 text-xs font-semibold ${step===i+1?"bg-[#665174] text-white":"bg-[#F5F1F6] text-[#80678F]"}`}>{i+1}. {x}</button>)}</div>
     </div>
     {step===1 && <div className="rounded-2xl border bg-white p-5 md:p-6">
@@ -274,11 +274,11 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
       <button disabled={!keyword.trim()} onClick={()=>setStep(2)} className="mt-5 rounded-xl bg-[#665174] px-5 py-3 text-sm font-semibold text-white disabled:opacity-40">다음 단계 →</button>
     </div>}
     {step===2 && <div className="space-y-4 rounded-2xl border bg-white p-5 md:p-6">
-      <div><h3 className="font-semibold">경험과 알고 있는 내용을 편하게 적어주세요.</h3><p className="mt-1 text-xs leading-5 text-[#918995]">완성된 문장으로 쓸 필요 없어요. 단어와 짧은 메모만 적어도 됩니다. 자료가 없다면 아래 질문을 넣어 하나씩 채우거나, 키워드만으로 글의 뼈대부터 만들 수 있어요.</p><button type="button" onClick={insertNoteStarter} className="mt-3 rounded-lg border border-[#DCD2E3] bg-[#F8F5F9] px-3 py-2 text-xs font-semibold text-[#665174]">내 글 유형에 맞는 메모 질문 넣기</button></div>
+      <div><h3 className="font-semibold">경험과 알고 있는 내용을 편하게 적어주세요.</h3><p className="mt-1 text-xs leading-5 text-[#918995]">메모는 선택 사항이에요. 키워드만 입력해도 검색 의도를 분석해 제목과 초안을 작성할 수 있어요. 직접 경험이나 원하는 방향이 있으면 짧게 추가하세요.</p><button type="button" onClick={insertNoteStarter} className="mt-3 rounded-lg border border-[#DCD2E3] bg-[#F8F5F9] px-3 py-2 text-xs font-semibold text-[#665174]">내 글 유형에 맞는 메모 질문 넣기</button></div>
       {researchPlan.trim() && <div className="rounded-xl border border-[#E5DCEB] bg-[#F8F5F9] p-4"><h4 className="text-sm font-semibold text-[#665174]">이 주제의 조사·비교 제안</h4><p className="mt-1 text-[11px] leading-5 text-[#817787]">아래 내용을 바탕으로 자료를 확인한 뒤, 본인이 찾은 정보와 의견을 추가해 주세요.</p><pre className="mt-3 whitespace-pre-wrap font-sans text-xs leading-6 text-[#665174]">{researchPlan}</pre></div>}
       <div className="rounded-xl border border-[#E5DCEB] bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h4 className="text-sm font-semibold text-[#665174]">참고할 블로그 글 찾기</h4><p className="mt-1 text-[11px] text-[#918995]">현재 키워드의 최근 네이버 블로그 글 5개를 찾아요.</p></div>
+          <div><h4 className="text-sm font-semibold text-[#665174]">검색 참고글 (선택)</h4><p className="mt-1 text-[11px] text-[#918995]">현재 키워드의 최근 네이버 블로그 글 5개를 찾아요.</p></div>
           <button type="button" onClick={()=>void findBlogReferences()} disabled={searchingReferences || !keyword.trim()} className="rounded-lg border border-[#DCD2E3] px-3 py-2 text-xs font-semibold text-[#665174] disabled:opacity-50">{searchingReferences ? "검색 중..." : "최근 참고글 검색"}</button>
         </div>
         {referenceError && <p role="status" className="mt-2 text-xs text-[#956B4B]">{referenceError}</p>}
@@ -288,15 +288,15 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
             <p className="mt-1 text-[10px] text-[#A49AA9]">{item.postDate || "날짜 미표시"} · {item.bloggerName || "작성자 미표시"}</p>
             <p className="mt-1 leading-5 text-[#817787]">{item.description}</p>
           </div>)}
-          <p className="text-[10px] leading-5 text-[#A49AA9]">검색 결과는 참고용 블로그 글입니다. 작성자의 경험·의견을 공식 사실로 사용하지 말고, 가격·운영시간·정책 등은 공식 출처로 별도 확인하세요. 검색 결과는 ChatGPT 초안 요청에도 함께 전달됩니다.</p>
+          <p className="text-[10px] leading-5 text-[#A49AA9]">검색 결과는 참고용이며, 검색 결과만으로 사실을 확정하지 않습니다.</p>
         </div>}
       </div>
-      <textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={9} placeholder="예: 주차 편했음 / 아이가 만들기 수업을 좋아함 / 책을 재미있게 읽어주심… 짧은 메모만 적어도 돼요." className="w-full rounded-xl border p-4 text-sm leading-7"/>
+      <textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={9} placeholder="선택 입력: 내 경험이나 추가 정보. 비워두고 키워드만으로도 작성 가능해요." className="w-full rounded-xl border p-4 text-sm leading-7"/>
       <div className="rounded-xl border border-dashed p-4"><h4 className="text-sm font-semibold">사진 첨부 (최대 12장)</h4><input type="file" accept="image/*" multiple disabled={busy||photos.length>=12} onChange={e=>{void addPhotos(e.target.files);e.currentTarget.value="";}} className="mt-3 w-full text-xs"/>{photos.map((p,i)=><div key={p.id} className="mt-3 flex items-center gap-3 border-t pt-3"><img src={p.src} alt="" className="h-16 w-16 rounded-lg object-cover"/><div className="min-w-0 flex-1"><input value={p.caption} onChange={e=>setPhotos(old=>old.map((x,j)=>j===i?{...x,caption:e.target.value}:x))} placeholder="선택: 사진 설명" className="w-full rounded border p-2 text-xs"/><div className="mt-2 flex gap-3 text-xs"><button onClick={()=>movePhoto(i,-1)} disabled={!i}>위로</button><button onClick={()=>movePhoto(i,1)} disabled={i===photos.length-1}>아래로</button><button onClick={()=>setPhotos(old=>old.filter((_,j)=>j!==i))} className="text-rose-700">삭제</button></div></div></div>)}</div>
       <button onClick={()=>setShowTips(v=>!v)} className="text-xs font-semibold text-[#665174]">{showTips?"▾":"▸"} 이번 글 작성 팁 (선택)</button>{showTips&&<textarea value={tips} onChange={e=>setTips(e.target.value)} rows={3} placeholder="이번 글에만 적용할 요청사항" className="w-full rounded-xl border p-3 text-sm"/>}
-      <div className="flex flex-wrap gap-2"><button onClick={()=>setStep(1)} disabled={generating} className="rounded-xl border px-4 py-3 text-sm disabled:opacity-50">← 이전</button><button onClick={()=>void sendToChatGPT()} disabled={generating || !keyword.trim()} className="rounded-xl bg-[#665174] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">ChatGPT로 초안 만들기</button><button onClick={()=>void generateWithGemini()} disabled={generating || !keyword.trim() || !notes.trim()} className="rounded-xl border px-3 py-3 text-xs disabled:opacity-50">Gemini API</button><button onClick={()=>void generateDraft()} disabled={generating || !keyword.trim() || !notes.trim()} className="rounded-xl border px-3 py-3 text-xs disabled:opacity-50">{generating ? "작성 중..." : "OpenAI API"}</button></div>{externalStatus && <p role="status" className="rounded-lg bg-[#F5F1F6] p-3 text-xs leading-5 text-[#665174]">{externalStatus}</p>}{externalPrompt && <textarea readOnly value={externalPrompt} rows={8} className="w-full rounded-xl border p-3 text-xs leading-5" onFocus={e=>e.currentTarget.select()}/>}
+      <div className="flex flex-wrap gap-2"><button onClick={()=>setStep(1)} disabled={generating} className="rounded-xl border px-4 py-3 text-sm disabled:opacity-50">← 이전</button><button onClick={()=>void sendToChatGPT()} disabled={generating || !keyword.trim()} className="rounded-xl bg-[#665174] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">ChatGPT로 초안 만들기</button><button onClick={()=>void generateWithGemini()} disabled={generating || !keyword.trim()} className="rounded-xl border px-3 py-3 text-xs disabled:opacity-50">Gemini API</button><button onClick={()=>void generateDraft()} disabled={generating || !keyword.trim()} className="rounded-xl border px-3 py-3 text-xs disabled:opacity-50">{generating ? "작성 중..." : "OpenAI API"}</button></div>{externalStatus && <p role="status" className="rounded-lg bg-[#F5F1F6] p-3 text-xs leading-5 text-[#665174]">{externalStatus}</p>}{externalPrompt && <textarea readOnly value={externalPrompt} rows={8} className="w-full rounded-xl border p-3 text-xs leading-5" onFocus={e=>e.currentTarget.select()}/>}
       {generationError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs leading-5 text-rose-700">{generationError}</p>}
-      <p className="text-[10px] leading-5 text-[#A49AA9]">ChatGPT 버튼은 별도 API 키 없이 ChatGPT 입력창을 여는 방식이며, 열린 화면에서 직접 전송해야 합니다. 조사·비교 제안은 실제 검색 결과가 아니라 글의 구성 가이드일 수 있으므로, 가격·주소·운영시간 등은 공식 출처로 확인해 주세요.</p>
+      <p className="text-[10px] leading-5 text-[#A49AA9]">키워드 중심으로 검색 의도, 제목, 소제목과 본문 구조를 구성합니다. 최신 변동 정보나 근거가 필요한 사실은 확인 필요로 표시합니다.</p>
     </div>}
     {step===3 && <div className="rounded-2xl border bg-white p-5 md:p-6">
       <div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">통합 원고 편집기</h3><p className="mt-1 text-xs text-[#918995]">AI가 생성한 초안을 제목과 본문 한 화면에서 직접 수정합니다.</p></div><button onClick={()=>setStep(2)} className="text-xs text-[#665174]">← 입력 수정</button></div>
