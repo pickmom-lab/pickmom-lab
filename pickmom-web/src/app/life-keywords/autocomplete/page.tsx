@@ -20,7 +20,6 @@ export default function NaverAutocompletePage() {
   const [result, setResult] = useState<AutocompleteResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [expanded, setExpanded] = useState<string[]>([]);
   const [blogChecks, setBlogChecks] = useState<Record<string, BlogCheck>>({});
   const [copied, setCopied] = useState("");
 
@@ -131,7 +130,6 @@ export default function NaverAutocompletePage() {
             <div className="mt-5 space-y-3">
               {result.suggestions.map((item, index) => {
                 const check = blogChecks[item];
-                const isExpanded = expanded.includes(item);
                 return (
                   <div key={item} className="rounded-xl border border-[#F0ECF1] p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
