@@ -16,8 +16,9 @@ export async function GET(request: NextRequest) {
     q: query,
     st: "100",
     r_format: "json",
+    oe: "utf-8",
     r_enc: "UTF-8",
-    ans: "2",
+    ans: "1",
     frm: "nx",
     con: "1",
     r_unicode: "0",
@@ -42,6 +43,15 @@ export async function GET(request: NextRequest) {
         { error: "네이버 자동완성 응답을 가져오지 못했어요. 잠시 후 다시 시도해 주세요." },
         { status: 502 }
       );
+    }
+
+    if (response.url.includes("/sorry")) {
+      return NextResponse.json({ error: "네이버가 자동완성 요청을 일시적으로 제한했어요. 잠시 후 다시 시도해 주세요." }, { status: 429 });
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.includes("application/json")) {
+      return NextResponse.json({ error: "네이버 자동완성 응답 형식이 변경되었어요. 현재 결과를 안전하게 해석할 수 없습니다." }, { status: 502 });
     }
 
     const data = await response.json();
