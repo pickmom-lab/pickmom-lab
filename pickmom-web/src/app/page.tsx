@@ -195,7 +195,7 @@ export default function Home() {
     const keyword = params.get("keyword")?.trim() ?? "";
     if (topic || keyword) {
       const value = keyword || topic;
-      setDraftInput({ topic: topic || value, keyword: value, category: inferCategory(value), purpose: "정보 제공", notes: "", research: "" });
+      setDraftInput({ topic: topic || value, keyword: value, category: /영어|수학|초등|유치원|학원|교육|책|독서|입학/.test(value) ? "교육 정보" : /여행|호텔|리조트|나들이|체험|전시|마켓|가볼|실내/.test(value) ? "여행·체험" : "리빙·제품", purpose: "정보 제공", notes: "", research: "" });
       setAngle("");
       setDraft("");
       setPhotos([]);
