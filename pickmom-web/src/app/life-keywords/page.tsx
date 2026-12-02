@@ -182,6 +182,15 @@ export default function LifeKeywordLabPage() {
           </div>
         </section>
 
+        <section className="mt-6 rounded-2xl border border-[#E5DCEB] bg-white p-5 sm:flex sm:items-center sm:justify-between sm:gap-5">
+          <div>
+            <p className="text-xs font-semibold text-[#71558A]">NEW · NAVER AUTOCOMPLETE</p>
+            <h2 className="mt-1 font-semibold">네이버 자동완성 키워드 찾기</h2>
+            <p className="mt-1 text-xs leading-5 text-[#918995]">검색창에 실제로 제안되는 표현을 확인하고, 후보를 다시 탐색해 키워드를 확장해요.</p>
+          </div>
+          <a href="/life-keywords/autocomplete" className="mt-4 inline-flex shrink-0 items-center justify-center rounded-xl bg-[#665174] px-5 py-3 text-xs font-semibold text-white sm:mt-0">자동완성 키워드 찾기 →</a>
+        </section>
+
         <section className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(320px,.9fr)]">
           <div className="rounded-2xl border border-[#ECE8EA] bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
