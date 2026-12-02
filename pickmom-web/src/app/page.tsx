@@ -189,6 +189,23 @@ export default function Home() {
     setEditingId(null);
     setPage("writing");
   };
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const topic = params.get("topic")?.trim() ?? "";
+    const keyword = params.get("keyword")?.trim() ?? "";
+    if (topic || keyword) {
+      const value = keyword || topic;
+      setDraftInput({ topic: topic || value, keyword: value, category: /영어|수학|초등|유치원|학원|교육|책|독서|입학/.test(value) ? "교육 정보" : /여행|호텔|리조트|나들이|체험|전시|마켓|가볼|실내/.test(value) ? "여행·체험" : "리빙·제품", purpose: "정보 제공", notes: "", research: "" });
+      setAngle("");
+      setDraft("");
+      setPhotos([]);
+      setWritingStep(1);
+      setEditingId(null);
+      setPage("writing");
+      window.history.replaceState({}, "", "/");
+    }
+  }, []);
+
   const savePost = (status: Status = "원고 작성") => {
     const title = draftInput.topic.trim() || draftInput.keyword.trim() || "제목 미정";
     if (editingId) {
@@ -238,6 +255,7 @@ export default function Home() {
               </button>
             ))}
           </nav>
+          <a href="/life-keywords" className="mt-3 flex items-center gap-3 rounded-xl border border-[#E8DFEC] bg-[#FBF9FC] px-4 py-3 text-left text-sm font-semibold text-[#71558A] hover:bg-[#F5F0F8]"><span className="text-lg">⌕</span>PICKMOM LIFE 키워드 연구소</a>
           <div className="mt-auto rounded-2xl bg-[#F8F5F9] p-4">
             <div className="text-sm font-semibold text-[#634B78]">이번 주 목표</div>
             <div className="mt-2 text-2xl font-semibold text-[#5B456D]">{publishedCount}<span className="text-sm font-normal text-[#A49AA9]"> / 5편</span></div>
@@ -252,7 +270,7 @@ export default function Home() {
               <h1 className="mt-2 text-xl font-semibold md:mt-0 md:text-2xl">{navItems.find((n) => n.id === page)?.label}</h1>
               <p className="mt-1 text-xs text-[#918995] sm:text-sm">블로그를 꾸준히 발행하고, 콘텐츠 성과를 쌓는 작업 공간</p>
             </div>
-            <button onClick={() => startWriting()} className="shrink-0 rounded-full bg-[#665174] px-4 py-2.5 text-xs font-semibold text-white shadow-sm">+ 새 글</button>
+            <div className="flex shrink-0 items-center gap-2"><a href="/life-keywords" className="rounded-full border border-[#DCCFE5] bg-white px-3 py-2.5 text-[11px] font-semibold text-[#665174] shadow-sm hover:bg-[#F8F5F9]">키워드 연구소</a><button onClick={() => startWriting()} className="rounded-full bg-[#665174] px-4 py-2.5 text-xs font-semibold text-white shadow-sm">+ 새 글</button></div>
           </header>
 
           {page === "home" && (
