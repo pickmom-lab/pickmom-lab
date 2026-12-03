@@ -60,6 +60,41 @@ function makeTopics(destination: string, party: string, companions: string[], no
     {title:`${place} 공항에서 숙소까지 이동 방법, 픽업·택시·대중교통 비교`,keyword:`${place} 공항 픽업`,kind:"비교·구매형",intent:"현지 이동 수단 선택·예약",affiliate:"공항 픽업·교통",basis:"공식 교통 정보와 예약 조건 확인"},
     ...comparisons.map(([title,keyword])=>({title,keyword:`${place} ${keyword}`,kind:"비교·구매형" as TopicKind,intent:"여행 방식 비교·선택",affiliate:"항공·호텔·패키지",basis:"동일 일정·인원 조건으로 비교 필요"}))
   ];
+  const additionalTopics: Array<Omit<TravelTopic,"id"|"status">> = [
+    {title:`${place} 공항에서 시내·호텔 이동 방법, 택시·픽업·셔틀 비교`,keyword:`${place} 공항 이동`,kind:"비교·구매형",intent:"도착 후 이동수단 선택·예약",affiliate:"공항 픽업·차량",basis:"공항 공식 교통 안내와 예약 조건 확인"},
+    {title:`${place} 공항 픽업 예약 방법, 전용차량 가격과 이용 조건`,keyword:`${place} 공항 픽업 예약`,kind:"비교·구매형",intent:"공항 이동 서비스 예약",affiliate:"공항 픽업·전용차량",basis:"인원·짐·도착 시간별 실제 요금 확인"},
+    {title:`${place} 택시와 차량 호출 앱 이용법, 요금·결제·주의사항`,keyword:`${place} 택시 이용 방법`,kind:"검색 유입형",intent:"현지 교통 이용법 탐색",affiliate:"차량 호출·교통",basis:"현지 공식 앱과 교통 안내 확인"},
+    {title:`${place} 여행 번역 앱 활용법, 식당·택시에서 쓰는 표현`,keyword:`${place} 번역 앱`,kind:"검색 유입형",intent:"언어 장벽과 의사소통 해결",affiliate:"여행 앱·통신",basis:"앱 기능과 현지 사용 가능 언어 확인"},
+    {title:`${place} 한국어 가능 기사·가이드 예약, 일반 택시와 비교`,keyword:`${place} 한국어 기사 예약`,kind:"비교·구매형",intent:"언어 부담을 줄이는 이동 서비스 선택",affiliate:"한국어 픽업·가이드",basis:"한국어 지원 범위·대기시간·취소 조건 확인"},
+    {title:`${place} 가족여행 차량 예약, 인원과 캐리어에 맞는 차종 고르기`,keyword:`${place} 가족 차량 예약`,kind:"비교·구매형",intent:"가족 전용차량 예약",affiliate:"전용차량·픽업",basis:"탑승 인원·수하물 적재량·카시트 확인"},
+    {title:`${place} 호텔 조식 포함 예약이 유리할까? 조식 조건 비교`,keyword:`${place} 호텔 조식`,kind:"비교·구매형",intent:"조식 포함 객실 예약 결정",affiliate:"호텔 예약",basis:"동일 객실·날짜의 조식 포함 및 불포함 요금 비교"},
+    {title:`${place} 호텔 수영장·키즈클럽 운영 정보, 가족 숙소 선택 기준`,keyword:`${place} 호텔 수영장 키즈클럽`,kind:"비교·구매형",intent:"가족형 숙소 선택·예약",affiliate:"가족 호텔·리조트",basis:"운영 시간·연령 제한·유료 여부 확인"},
+    {title:`${place} 아이 동반 호텔 예약, 아동 조식·침대·추가요금 확인`,keyword:`${place} 아동 동반 호텔 예약`,kind:"비교·구매형",intent:"아동 동반 객실 결제 전 확인",affiliate:"호텔 예약",basis:"아동 나이·침대·조식·추가 인원 정책 확인"},
+    {title:`${place} 가족 객실과 커넥팅룸 비교, 몇 명까지 숙박할 수 있을까?`,keyword:`${place} 가족 객실`,kind:"비교·구매형",intent:"가족 객실 구성과 투숙 인원 결정",affiliate:"호텔·리조트",basis:"최대 투숙 인원·침대 구성·커넥팅룸 보장 여부 확인"},
+    {title:`${place} 호텔 예약 사이트 비교, 가격·조식·취소 조건 확인`,keyword:`${place} 호텔 예약 사이트 비교`,kind:"비교·구매형",intent:"예약처 선택 및 결제",affiliate:"호텔 예약",basis:"동일 날짜·객실·결제 통화·취소 조건으로 비교"},
+    {title:`${place} 숙소 무료 취소와 환불 규정, 예약 전 확인할 항목`,keyword:`${place} 숙소 무료 취소`,kind:"비교·구매형",intent:"취소 위험을 줄이고 예약 결정",affiliate:"호텔 예약",basis:"판매처별 취소 마감 시각과 환불 규정 확인"},
+    {title:`${place} 항공권 예약 전 확인할 것, 수하물·좌석·변경 수수료`,keyword:`${place} 항공권 예약`,kind:"비교·구매형",intent:"항공권 결제 전 조건 확인",affiliate:"항공권 예약",basis:"항공사 운임 규정과 최종 결제액 확인"},
+    {title:`${place} 여행 유심과 eSIM 비교, 데이터·통화·설치 방법`,keyword:`${place} 유심 eSIM`,kind:"비교·구매형",intent:"여행 통신 상품 선택·구매",affiliate:"유심·eSIM",basis:"지원 기종·데이터 제공량·개통 조건 확인"},
+    {title:`${place} 환전과 현지 결제 방법, 카드·현금 사용 팁`,keyword:`${place} 환전 카드`,kind:"검색 유입형",intent:"여행 경비 결제 방법 탐색",affiliate:"여행 카드·환전",basis:"현지 통화·수수료·결제 가능 여부 확인"},
+    {title:`${place} 여행자보험 비교, 가족여행 보장 항목과 가입 전 확인사항`,keyword:`${place} 여행자보험`,kind:"비교·구매형",intent:"여행자보험 가입 검토",affiliate:"여행자보험",basis:"보장 범위·면책·보험료·가입 조건 확인"},
+    {title:`${place} 인기 투어와 입장권 예약, 현장 구매와 사전 예약 비교`,keyword:`${place} 투어 입장권 예약`,kind:"비교·구매형",intent:"관광 상품 사전 예약",affiliate:"투어·입장권",basis:"운영사 공식 일정·포함사항·취소 조건 확인"},
+    {title:`${place} 여행 맛집과 쇼핑 명소, 위치별 동선 정리`,keyword:`${place} 맛집 쇼핑`,kind:"검색 유입형",intent:"현지 방문 장소 탐색",affiliate:"현지 투어·예약",basis:"영업 여부·위치·최신 이용 정보 확인"},
+    {title:`${place} 여행 경로 짜기, 공항·호텔·관광지 이동 동선`,keyword:`${place} 여행 동선`,kind:"검색 유입형",intent:"여행 일정과 이동 동선 계획",affiliate:"교통·투어",basis:"실제 거리·교통편·소요시간 확인"},
+    {title:`${place} 여행 패키지 포함사항 확인, 노쇼핑·노옵션 조건 비교`,keyword:`${place} 패키지 포함사항`,kind:"비교·구매형",intent:"패키지 최종 상품 선택",affiliate:"여행사 패키지",basis:"일정표·쇼핑·옵션·팁·유류할증료 확인"},
+    {title:`${place} 여행 특가 예약 시 주의할 점, 추가 비용과 변경 조건`,keyword:`${place} 여행 특가 예약`,kind:"할인·특가형",intent:"특가 상품 최종 결제 판단",affiliate:"항공·호텔·패키지",basis:"표시 가격이 아닌 최종 결제액과 변경·환불 조건 확인"},
+    {title:`${place} 여행 출발 전 체크리스트, 입국·결제·교통 준비`,keyword:`${place} 여행 체크리스트`,kind:"검색 유입형",intent:"출발 전 준비사항 점검",affiliate:"통신·교통·여행용품",basis:"정부·항공사·현지 기관의 최신 안내 확인"},
+  ];
+  topics.push(...additionalTopics);
+  if (/베트남|나트랑|다낭|호치민|하노이|푸꾸옥/i.test(place)) {
+    topics.push(
+      {title:`${place} 그랩 사용법, 차량 호출·목적지 입력·결제 방법`,keyword:`${place} 그랩 사용법`,kind:"검색 유입형",intent:"현지 차량 호출 앱 이용",affiliate:"교통 앱·통신",basis:"앱의 현재 기능·결제 가능 수단 확인"},
+      {title:`${place} 그랩과 한국어 가능 픽업 비교, 어떤 이동이 편할까?`,keyword:`${place} 그랩 한국어 픽업 비교`,kind:"비교·구매형",intent:"현지 호출 앱과 사전 예약 차량 선택",affiliate:"공항 픽업·전용차량",basis:"동일 구간·인원·짐 기준 가격과 서비스 비교"},
+      {title:`${place} 그랩이 부담스럽다면? 한국어 가능 차량 사전 예약 방법`,keyword:`${place} 한국어 픽업 예약`,kind:"비교·구매형",intent:"언어 소통 부담을 줄이는 차량 예약",affiliate:"한국어 픽업·전용차량",basis:"한국어 응대 범위·기사 연락 방식·취소 조건 확인"},
+    );
+  }
+  if (party.trim()) {
+    topics.push({title:`${place} ${group} 여행 숙소와 이동수단 예약 체크리스트`,keyword:`${place} ${party} 숙소 차량 예약`,kind:"비교·구매형",intent:"입력 인원에 맞는 숙소·차량 예약",affiliate:"호텔·전용차량",basis:"실제 인원 기준 객실 정원·차량 좌석·짐 적재량 확인"});
+  }
   if(visited){
     const mode=travelMode==="자유여행"?"자유여행":travelMode==="에어텔"?"에어텔":"패키지여행";
     topics.push(
