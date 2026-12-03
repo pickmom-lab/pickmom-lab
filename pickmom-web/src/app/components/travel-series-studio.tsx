@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-type TravelMode = "자유여행" | "에어텔" | "패키지" | "아직 미정" | "방문 전·해당 없음";
-type Basis = "실제 경험" | "사전 조사" | "비교·추천" | "경험+조사";
+type TravelMode = "자유여행" | "에어텔" | "패키지" | "아직 미정";
 type TopicStatus = "아이디어" | "작성 예정" | "작성 시작" | "발행 완료" | "제외";
 type TopicKind = "검색 유입형" | "비교·구매형" | "할인·특가형" | "경험·정보형";
 
@@ -25,7 +24,6 @@ type TravelSeries = {
   party: string;
   companions: string[];
   travelMode: TravelMode;
-  basis: Basis;
   notes: string;
   topics: TravelTopic[];
   createdAt: string;
@@ -37,50 +35,68 @@ type Props = {
 
 const STORAGE_KEY = "pickmom-travel-series-v1";
 const companionOptions = ["아이 동반", "부모님 동반", "부부·커플", "친구", "대가족", "혼자"];
-const modeOptions: TravelMode[] = ["자유여행", "에어텔", "패키지", "아직 미정", "방문 전·해당 없음"];
+const modeOptions: TravelMode[] = ["아직 미정", "자유여행", "에어텔", "패키지"];
 
-function makeTopics(destination: string, party: string, companions: string[], notes: string, basis: Basis): TravelTopic[] {
+function makeTopics(destination: string, party: string, companions: string[], notes: string, travelMode: TravelMode): TravelTopic[] {
   const place = destination.trim();
-  const group = party.trim();
-  const family = companions.includes("아이 동반") || /아동|아이|자녀|가족/i.test(group);
-  const parents = companions.includes("부모님 동반");
-  const large = /5명|5인|6명|6인|대가족/.test(group) || companions.includes("대가족");
-  const topics: Array<Omit<TravelTopic, "id" | "status">> = [
-    { title: `${place} 여행 준비 가이드, 항공권부터 교통·준비물까지`, keyword: `${place} 여행 준비`, kind: "검색 유입형", intent: "여행 계획·준비 정보 탐색", affiliate: "항공·교통·투어", basis: "공식 자료 조사 필요" },
-    { title: `${place} 여행하기 좋은 시기, 월별 날씨와 여행 성수기 비교`, keyword: `${place} 여행하기 좋은 시기`, kind: "검색 유입형", intent: "여행 시기 결정", affiliate: "항공·숙소", basis: "기상·관광 공식 자료 확인" },
-    { title: `${place} 자유여행 vs 에어텔 vs 패키지, 어떤 방식이 좋을까?`, keyword: `${place} 자유여행 패키지 비교`, kind: "비교·구매형", intent: "여행 상품 구매 방식 비교", affiliate: "패키지·항공·호텔", basis: "동일 조건 상품 비교 필요" },
-    { title: `${place} 패키지여행 선택 기준, 포함사항과 추가 비용 확인하기`, keyword: `${place} 패키지여행 비교`, kind: "비교·구매형", intent: "패키지 예약 직전 조건 확인", affiliate: "여행사 패키지", basis: "상품별 일정·포함사항 확인" },
-    { title: `${place} 호텔과 리조트 비교, 위치·객실·조식 기준으로 고르기`, keyword: `${place} 호텔 리조트 비교`, kind: "비교·구매형", intent: "숙소 후보 비교·예약", affiliate: "호텔 예약", basis: "공식 객실·요금 조건 확인" },
-    { title: `${place} 숙소 예약 전 확인할 것, 취소·환불·조식 조건 정리`, keyword: `${place} 숙소 예약`, kind: "비교·구매형", intent: "숙소 결제 전 불안 해소", affiliate: "호텔 예약", basis: "예약처별 약관 확인" },
-    { title: `${place} 여행 경비 얼마나 들까? 항공·숙소·식비·교통비 항목별 정리`, keyword: `${place} 여행 경비`, kind: "검색 유입형", intent: "여행 예산과 총비용 파악", affiliate: "항공·호텔·투어", basis: "조회일 기준 가격 조사 필요" },
-    { title: `${place} 여행 예약 할인 혜택, 쿠폰·카드·프로모션 확인하기`, keyword: `${place} 여행 할인`, kind: "할인·특가형", intent: "할인 적용 후 예약 결정", affiliate: "호텔·항공·여행 상품", basis: "실제 적용 조건과 확인일 필수" },
-    { title: `${place} 호텔 할인 프로모션, 예약 사이트별 혜택 비교`, keyword: `${place} 호텔 할인`, kind: "할인·특가형", intent: "숙소 할인·쿠폰 탐색", affiliate: "호텔 예약", basis: "동일 날짜·객실 조건 비교 필요" },
-    { title: `${place} 여행 패키지 특가, 최종 결제액과 포함사항 비교하기`, keyword: `${place} 패키지 특가`, kind: "할인·특가형", intent: "패키지 상품 가격 비교", affiliate: "여행사 패키지", basis: "판매가·출발일·추가 비용 확인" },
-    { title: `${place} 여행 후기와 아쉬운 점, 예약 전에 알아둘 사항`, keyword: `${place} 여행 후기`, kind: "경험·정보형", intent: "실제 후기·단점 검토", affiliate: "숙소·투어", basis: basis === "실제 경험" || basis === "경험+조사" ? "사용자 경험 메모 필요" : "실제 이용 후기 조사 필요" },
-    { title: `${place} 공항에서 숙소까지 이동 방법, 픽업·택시·대중교통 비교`, keyword: `${place} 공항 픽업`, kind: "비교·구매형", intent: "현지 이동 수단 선택·예약", affiliate: "공항 픽업·교통", basis: "공식 교통 정보와 예약 조건 확인" },
+  const group = party.trim() || (companions.includes("대가족") ? "약 10명 대가족" : companions.includes("부모님 동반") ? "약 6명 부모님 동반" : companions.includes("친구") ? "성인 3명 이상 친구" : companions.includes("아이 동반") ? "아이 동반 가족" : "여행 인원별");
+  const visited = travelMode !== "아직 미정";
+  const comparisons: Array<[string,string]> = travelMode === "자유여행"
+    ? [[`${place} 자유여행 vs 에어텔, 항공·호텔 따로 예약하는 것과 비교`, "자유여행 에어텔 비교"], [`${place} 자유여행 vs 패키지, 일정·비용·편의성 비교`, "자유여행 패키지 비교"]]
+    : travelMode === "에어텔"
+    ? [[`${place} 에어텔 vs 자유여행, 항공·호텔 예약 방식 비교`, "에어텔 자유여행 비교"], [`${place} 에어텔 vs 패키지, 일정과 포함사항 비교`, "에어텔 패키지 비교"]]
+    : travelMode === "패키지"
+    ? [[`${place} 패키지여행 vs 자유여행, 일정·식사·추가 비용 비교`, "패키지 자유여행 비교"], [`${place} 패키지 vs 에어텔, 여행 편의와 포함사항 비교`, "패키지 에어텔 비교"]]
+    : [[`${place} 자유여행 vs 에어텔 vs 패키지, 여행 방식별 장단점 비교`, "자유여행 에어텔 패키지 비교"], [`${place} 처음 가는 여행, 자유여행과 패키지 선택 기준`, "여행 방식 선택"]];
+  const topics: Array<Omit<TravelTopic,"id"|"status">> = [
+    {title:`${place} 여행 준비 가이드, 항공권부터 교통·준비물까지`,keyword:`${place} 여행 준비`,kind:"검색 유입형",intent:"여행 계획·준비 정보 탐색",affiliate:"항공·교통·투어",basis:"공식 자료 조사 필요"},
+    {title:`${place} 여행하기 좋은 시기, 월별 날씨와 성수기 비교`,keyword:`${place} 여행하기 좋은 시기`,kind:"검색 유입형",intent:"여행 시기 결정",affiliate:"항공·숙소",basis:"기상·관광 공식 자료 확인"},
+    {title:`${place} 호텔과 리조트 비교, 위치·객실·조식 기준으로 고르기`,keyword:`${place} 호텔 리조트 비교`,kind:"비교·구매형",intent:"숙소 후보 비교·예약",affiliate:"호텔 예약",basis:"공식 객실·요금 조건 확인"},
+    {title:`${place} 숙소 예약 전 확인할 것, 취소·환불·조식 조건 정리`,keyword:`${place} 숙소 예약`,kind:"비교·구매형",intent:"숙소 결제 전 불안 해소",affiliate:"호텔 예약",basis:"예약처별 약관 확인"},
+    {title:`${place} 여행 경비, 항공·숙소·식비·교통비 항목별 정리`,keyword:`${place} 여행 경비`,kind:"검색 유입형",intent:"여행 총비용 파악",affiliate:"항공·호텔·투어",basis:"조회일 기준 가격 조사 필요"},
+    {title:`${place} 여행 예약 할인 혜택, 쿠폰·카드·프로모션 확인하기`,keyword:`${place} 여행 할인`,kind:"할인·특가형",intent:"할인 적용 후 예약 결정",affiliate:"호텔·항공·여행 상품",basis:"실제 적용 조건과 확인일 필수"},
+    {title:`${place} 호텔 할인 프로모션, 예약 사이트별 혜택 비교`,keyword:`${place} 호텔 할인`,kind:"할인·특가형",intent:"숙소 할인·쿠폰 탐색",affiliate:"호텔 예약",basis:"동일 날짜·객실 조건 비교 필요"},
+    {title:`${place} 여행 패키지 특가, 최종 결제액과 포함사항 비교하기`,keyword:`${place} 패키지 특가`,kind:"할인·특가형",intent:"패키지 상품 가격 비교",affiliate:"여행사 패키지",basis:"판매가·출발일·추가 비용 확인"},
+    {title:`${place} 공항에서 숙소까지 이동 방법, 픽업·택시·대중교통 비교`,keyword:`${place} 공항 픽업`,kind:"비교·구매형",intent:"현지 이동 수단 선택·예약",affiliate:"공항 픽업·교통",basis:"공식 교통 정보와 예약 조건 확인"},
+    ...comparisons.map(([title,keyword])=>({title,keyword:`${place} ${keyword}`,kind:"비교·구매형" as TopicKind,intent:"여행 방식 비교·선택",affiliate:"항공·호텔·패키지",basis:"동일 일정·인원 조건으로 비교 필요"}))
   ];
-  if (family) topics.push(
-    { title: `${place} 아이와 가족여행 숙소 추천, 키즈시설과 수영장 비교`, keyword: `${place} 아이와 가족여행 숙소`, kind: "비교·구매형", intent: "아이 동반 숙소 예약", affiliate: "가족 리조트·호텔", basis: "아동 연령·시설 운영 여부 확인" },
-    { title: `${place} 아이 동반 여행, 항공·숙소 예약 전 확인할 조건`, keyword: `${place} 아이 동반 여행`, kind: "검색 유입형", intent: "가족 여행 불편·추가 비용 예방", affiliate: "항공·호텔·투어", basis: "연령별 규정과 공식 안내 확인" }
-  );
-  if (large) topics.push(
-    { title: `${place} ${group || "5인 가족"} 숙소 추천, 객실 하나와 두 객실 비교`, keyword: `${place} 5인 가족 숙소`, kind: "비교·구매형", intent: "다인원 숙소 예약", affiliate: "호텔·리조트", basis: "최대 투숙 인원·침대·추가요금 확인" },
-    { title: `${place} ${group || "5인 가족"} 여행, 항공권과 숙소 예약 비용 비교`, keyword: `${place} 5인 가족 여행`, kind: "비교·구매형", intent: "다인원 여행 상품 구매", affiliate: "항공·호텔·패키지", basis: "인원·아동 나이별 실제 요금 확인" }
-  );
-  if (parents) topics.push(
-    { title: `${place} 부모님과 여행, 패키지와 자유여행 중 무엇이 편할까?`, keyword: `${place} 부모님 여행`, kind: "비교·구매형", intent: "부모님 동반 여행 방식 결정", affiliate: "패키지·호텔·교통", basis: "이동 강도·식사·휴식·일정 비교" },
-    { title: `${place} 부모님 동반 여행 상품 고르기, 일정·식사·이동 편의 비교`, keyword: `${place} 부모님 패키지여행`, kind: "비교·구매형", intent: "부모님 여행 상품 예약", affiliate: "여행사 패키지", basis: "일정표·식사·이동시간 확인" }
-  );
-  if (/골프/i.test(notes)) topics.push(
-    { title: `${place} 골프여행 준비, 골프장 선택과 예약 전 확인사항`, keyword: `${place} 골프여행`, kind: "비교·구매형", intent: "골프장·라운딩 예약", affiliate: "골프장·골프 투어", basis: "골프장 공식 요금·예약 조건 확인" },
-    { title: `${place} 골프장 비교, 코스·위치·그린피 기준으로 선택하기`, keyword: `${place} 골프장 비교`, kind: "비교·구매형", intent: "골프장 선택·예약", affiliate: "골프 예약·투어", basis: "공식 코스 정보와 요금 확인" }
-  );
-  if (/스파|마사지|네일|쇼핑|맛집|식당|투어|액티비티/i.test(notes)) {
-    topics.push({ title: `${place} 현지 체험과 즐길 거리, 예약 전 가격·이용 조건 비교`, keyword: `${place} 현지 체험 예약`, kind: "비교·구매형", intent: "현지 체험 상품 예약", affiliate: "투어·액티비티", basis: "운영사 공식 정보와 예약 조건 확인" });
+  if(visited){
+    const mode=travelMode==="자유여행"?"자유여행":travelMode==="에어텔"?"에어텔":"패키지여행";
+    topics.push(
+      {title:`${place} ${mode} 실제 이용 후기, 예약부터 여행까지 정리`,keyword:`${place} ${mode} 후기`,kind:"경험·정보형",intent:"실제 이용 경험 확인",affiliate:"항공·호텔·여행 상품",basis:"사용자가 제공한 실제 경험만 반영"},
+      {title:`${place} ${mode} 이용 팁과 아쉬웠던 점, 예약 전 참고할 내용`,keyword:`${place} ${mode} 팁`,kind:"경험·정보형",intent:"실제 이용자의 팁·단점 확인",affiliate:"관련 예약 상품",basis:"직접 경험과 확인 가능한 정보 구분"}
+    );
+  } else {
+    topics.push(
+      {title:`${place} 여행 전 알아둘 것, 처음 가는 사람을 위한 예약 가이드`,keyword:`${place} 여행 예약`,kind:"검색 유입형",intent:"방문 전 정보 탐색",affiliate:"항공·호텔·투어",basis:"공식 자료와 현재 판매 상품 조사"},
+      {title:`${place} 여행 상품 고르는 법, 예약 전에 비교할 항목 정리`,keyword:`${place} 여행 상품 비교`,kind:"비교·구매형",intent:"예약 후보 선택",affiliate:"패키지·호텔·항공",basis:"상품별 조건을 확인해 비교"}
+    );
   }
-  return topics.map((topic, index) => ({ ...topic, id: `${Date.now()}-${index}`, status: "아이디어" as TopicStatus }));
+  if(companions.includes("아이 동반")) topics.push(
+    {title:`${place} 아이와 가족여행 숙소 추천, 키즈시설·수영장·조식 비교`,keyword:`${place} 아이와 가족여행 숙소`,kind:"비교·구매형",intent:"아이 동반 숙소 예약",affiliate:"가족 리조트·호텔",basis:"아동 연령·시설 운영 여부 확인"},
+    {title:`${place} 아이 동반 여행, 항공·숙소 예약 전 확인할 조건`,keyword:`${place} 아이 동반 여행`,kind:"검색 유입형",intent:"가족 여행 불편·추가 비용 예방",affiliate:"항공·호텔·투어",basis:"연령별 규정과 공식 안내 확인"}
+  );
+  if(companions.includes("부모님 동반")) topics.push(
+    {title:`${place} 부모님과 6인 가족여행 숙소, 객실 구성과 식사 조건 비교`,keyword:`${place} 6인 가족 숙소`,kind:"비교·구매형",intent:"부모님 포함 6인 숙소 예약",affiliate:"호텔·리조트",basis:"6명 투숙 가능 여부·침대·추가요금 확인"},
+    {title:`${place} 부모님과 6명 여행, 패키지와 자유여행 중 무엇이 편할까?`,keyword:`${place} 부모님 6인 여행`,kind:"비교·구매형",intent:"다세대 여행 방식 결정",affiliate:"패키지·호텔·교통",basis:"이동 강도·식사·휴식·일정 비교"}
+  );
+  if(companions.includes("대가족")) topics.push(
+    {title:`${place} 10명 대가족 숙소 추천, 객실 2~3개와 독채 비교`,keyword:`${place} 10인 대가족 숙소`,kind:"비교·구매형",intent:"대규모 가족 숙소 예약",affiliate:"호텔·리조트·독채",basis:"최대 투숙 인원·객실 배치·추가요금 확인"},
+    {title:`${place} 10명 대가족 여행 준비, 항공권·숙소·차량 예약 팁`,keyword:`${place} 10인 가족여행`,kind:"검색 유입형",intent:"대가족 여행 예약 계획",affiliate:"항공·숙소·차량·패키지",basis:"단체 예약 조건과 인원별 요금 확인"}
+  );
+  if(companions.includes("친구")) topics.push(
+    {title:`${place} 성인 3명 친구 여행 숙소, 트리플룸과 객실 2개 비교`,keyword:`${place} 3인 숙소`,kind:"비교·구매형",intent:"성인 친구 숙소 예약",affiliate:"호텔 예약",basis:"성인 3인 투숙·침대 구성 확인"},
+    {title:`${place} 성인 3명 이상 친구 여행, 자유일정과 패키지 비교`,keyword:`${place} 친구 여행`,kind:"비교·구매형",intent:"친구끼리 여행 방식 결정",affiliate:"패키지·투어·호텔",basis:"인원별 가격과 일정 유연성 비교"}
+  );
+  if(/골프/i.test(notes)) topics.push(
+    {title:`${place} 골프여행 준비, 골프장 선택과 예약 전 확인사항`,keyword:`${place} 골프여행`,kind:"비교·구매형",intent:"골프장·라운딩 예약",affiliate:"골프장·골프 투어",basis:"골프장 공식 요금·예약 조건 확인"},
+    {title:`${place} 골프장 비교, 코스·위치·그린피 기준으로 선택하기`,keyword:`${place} 골프장 비교`,kind:"비교·구매형",intent:"골프장 선택·예약",affiliate:"골프 예약·투어",basis:"공식 코스 정보와 요금 확인"}
+  );
+  if(/스파|마사지|네일|쇼핑|맛집|식당|투어|액티비티/i.test(notes)) topics.push(
+    {title:`${place} 현지 체험과 즐길 거리, 예약 전 가격·이용 조건 비교`,keyword:`${place} 현지 체험 예약`,kind:"비교·구매형",intent:"현지 체험 상품 예약",affiliate:"투어·액티비티",basis:"운영사 공식 정보와 예약 조건 확인"}
+  );
+  return topics.map((topic,index)=>({...topic,id:`${Date.now()}-${index}`,status:"아이디어" as TopicStatus}));
 }
-
 function makeDiscountTopics(destination: string): TravelTopic[] {
   const place = destination.trim();
   const rows: Array<[string, string, string, string]> = [
@@ -102,7 +118,6 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   const [party, setParty] = useState("");
   const [companions, setCompanions] = useState<string[]>([]);
   const [travelMode, setTravelMode] = useState<TravelMode>("아직 미정");
-  const [basis, setBasis] = useState<Basis>("사전 조사");
   const [notes, setNotes] = useState("");
   const [series, setSeries] = useState<TravelSeries[]>([]);
   const [activeId, setActiveId] = useState("");
@@ -137,8 +152,8 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
     const id = `series-${Date.now()}`;
     const next: TravelSeries = {
       id, destination: destination.trim(), season: season.trim(), party: party.trim(), companions,
-      travelMode, basis, notes: notes.trim(),
-      topics: makeTopics(destination, party, companions, notes, basis),
+      travelMode, notes: notes.trim(),
+      topics: makeTopics(destination, party, companions, notes, travelMode),
       createdAt: new Date().toISOString(),
     };
     setSeries((old) => [next, ...old]);
@@ -180,12 +195,11 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
       `여행 인원: ${activeSeries?.party || "미입력"}`,
       `동행: ${activeSeries?.companions.join(", ") || "미입력"}`,
       `실제 이용 방식: ${activeSeries?.travelMode || "미정"}`,
-      `작성 근거: ${activeSeries?.basis || "사전 조사"}`,
       `추가 소재: ${activeSeries?.notes || "없음"}`,
       `콘텐츠 목적: ${topic.kind} / ${topic.intent}`,
       `제휴 연결 후보: ${topic.affiliate}`,
       `자료 확인 기준: ${topic.basis}`,
-      "실제 방문·이용 경험이 입력되지 않았다면 방문 후기처럼 쓰지 말고, 공식 자료와 확인 가능한 상품 정보에 근거한 사전 조사 글로 작성하세요.",
+      activeSeries?.travelMode === "아직 미정" ? "아직 방문 전인 여행으로 간주하세요. 실제 방문 후기처럼 쓰지 말고 공식 자료와 현재 상품 정보에 근거한 사전 조사·예약 가이드로 작성하세요." : `실제 이용한 방식은 ${activeSeries?.travelMode}입니다. 해당 방식의 경험은 사용자가 제공한 사실만 후기처럼 쓰고, 제공되지 않은 경험은 만들지 마세요.`,
       "가격·할인·재고·예약 가능 여부는 확인 날짜와 판매처를 표시하세요. 최저가를 입증하지 못하면 최저가라고 표현하지 마세요.",
       "검색량이 확인되지 않았다면 수치를 만들지 마세요. 네이버 블로그 검색 문서 수는 월간 검색량이 아니므로 검색량으로 표기하지 마세요.",
     ].join("\n");
@@ -204,13 +218,12 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
 
     <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
       <div className="space-y-4 rounded-2xl border border-[#ECE8EA] bg-white p-5 md:p-6">
-        <div><h3 className="font-semibold">여행 정보 입력</h3><p className="mt-1 text-xs text-[#918995]">예산은 입력하지 않아도 됩니다. 여행 방식은 실제 이용한 방식만 기록해요.</p></div>
+        <div><h3 className="font-semibold">여행 정보 입력</h3><p className="mt-1 text-xs text-[#918995]">예산 입력은 없어요. 아직 방문 전이면 ‘아직 미정’을 선택하세요.</p></div>
         <label className="block text-xs text-[#817787]">여행지 *<input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="예: 나트랑, 오사카, 호주 시드니" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm text-[#29252D]"/></label>
         <label className="block text-xs text-[#817787]">여행 시기<input value={season} onChange={(event) => setSeason(event.target.value)} placeholder="예: 2027년 1월, 겨울방학, 미정" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm text-[#29252D]"/></label>
-        <label className="block text-xs text-[#817787]">여행 인원<input value={party} onChange={(event) => setParty(event.target.value)} placeholder="예: 성인 3명 + 아동 2명" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm text-[#29252D]"/></label>
+        <label className="block text-xs text-[#817787]">여행 인원<input value={party} onChange={(event) => setParty(event.target.value)} placeholder="선택 입력: 성인 4명 + 아동 2명 (비우면 동행 유형 기준)" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm text-[#29252D]"/></label>
         <div><p className="text-xs text-[#817787]">동행 유형</p><div className="mt-2 flex flex-wrap gap-2">{companionOptions.map((item) => <button type="button" key={item} onClick={() => setCompanions((old) => old.includes(item) ? old.filter((value) => value !== item) : [...old, item])} className={`rounded-full border px-3 py-2 text-xs ${companions.includes(item) ? "border-[#8D789C] bg-[#F3EDF7] font-semibold text-[#665174]" : "border-[#EAE6E8] text-[#817787]"}`}>{item}</button>)}</div></div>
         <label className="block text-xs text-[#817787]">실제 이용한 여행 방식<select value={travelMode} onChange={(event) => setTravelMode(event.target.value as TravelMode)} className="mt-2 w-full rounded-xl border border-[#E6E0E8] bg-white p-3 text-sm text-[#29252D]">{modeOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
-        <label className="block text-xs text-[#817787]">콘텐츠 작성 근거<select value={basis} onChange={(event) => setBasis(event.target.value as Basis)} className="mt-2 w-full rounded-xl border border-[#E6E0E8] bg-white p-3 text-sm text-[#29252D]">{["실제 경험", "사전 조사", "비교·추천", "경험+조사"].map((item) => <option key={item}>{item}</option>)}</select></label>
         <label className="block text-xs text-[#817787]">직접 경험 및 추가 소재<textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} placeholder="예: 골프 라운딩 경험, 이용한 리조트, 아이와 가고 싶은 곳, 부모님 여행 상품 조사 등. 쓰고 싶지 않은 소재는 입력하지 않아도 됩니다." className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm leading-6 text-[#29252D]"/></label>
         <button type="button" onClick={generateSeries} disabled={!destination.trim()} className="w-full rounded-xl bg-[#665174] px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#C9C1CE]">여행 시리즈 제목 만들기 →</button>
       </div>
@@ -224,13 +237,13 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
         {!activeSeries ? <div className="rounded-2xl border border-dashed border-[#DED6E3] bg-white p-10 text-center"><p className="text-sm font-semibold text-[#665174]">아직 만든 여행 시리즈가 없어요.</p><p className="mt-2 text-xs text-[#918995]">왼쪽에 여행지를 입력하고 제목을 만들어 보세요.</p></div> : <>
           <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{activeSeries.destination} 콘텐츠 제목</h3><p className="mt-1 text-xs text-[#918995]">{activeSeries.season || "시기 미정"} · {activeSeries.party || "인원 미입력"} · 이용 방식: {activeSeries.travelMode}</p></div><span className="rounded-full bg-[#F5F1F6] px-3 py-1 text-[10px] text-[#715B80]">{visibleTopics.length}개 주제</span></div>
-            <div className="mt-3 flex flex-wrap gap-2"><button onClick={generateDiscountIdeas} className="rounded-lg border border-[#D8C9E5] bg-[#F8F5FA] px-3 py-2 text-xs font-semibold text-[#665174]">할인·특가 제목 추가</button><button onClick={() => updateActive((current) => ({ ...current, topics: [...current.topics, ...makeTopics(current.destination, current.party, current.companions, current.notes, current.basis).filter((topic) => !current.topics.some((existing) => existing.title === topic.title))] }))} className="rounded-lg border px-3 py-2 text-xs text-[#665174]">주제 더 추천받기</button></div>
+            <div className="mt-3 flex flex-wrap gap-2"><button onClick={generateDiscountIdeas} className="rounded-lg border border-[#D8C9E5] bg-[#F8F5FA] px-3 py-2 text-xs font-semibold text-[#665174]">할인·특가 제목 추가</button><button onClick={() => updateActive((current) => ({ ...current, topics: [...current.topics, ...makeTopics(current.destination, current.party, current.companions, current.notes, current.travelMode).filter((topic) => !current.topics.some((existing) => existing.title === topic.title))] }))} className="rounded-lg border px-3 py-2 text-xs text-[#665174]">주제 더 추천받기</button></div>
           </div>
           {tab === "discount" && <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4"><h3 className="font-semibold">할인·특가 콘텐츠 발굴</h3><p className="mt-2 text-xs leading-5 text-[#918995]">현재 판매 중인 할인이나 최저가를 자동 확인하는 기능은 아직 연결되지 않았어요. 아래는 프로모션을 조사하기 위한 제목 후보이며, 실제 혜택·기간·적용 조건을 확인한 뒤 발행해야 합니다.</p><button onClick={generateDiscountIdeas} className="mt-3 rounded-lg bg-[#665174] px-4 py-2.5 text-xs font-semibold text-white">할인·특가 제목 생성</button></div>}
           <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
             <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">연재할 제목 선택</h3><span className="text-xs text-[#918995]">선택 {selectedCount}개</span></div>
             <div className="space-y-3">{visibleTopics.filter((topic) => tab === "discount" ? topic.kind === "할인·특가형" : true).map((topic) => { const topicIndex = activeSeries.topics.findIndex((item) => item.id === topic.id); return <article key={topic.id} className="rounded-xl border border-[#F0ECF1] p-3">
-              <div className="flex items-start gap-2"><input type="checkbox" aria-label={topic.title + " 작성 예정 선택"} checked={topic.status === "작성 예정"} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.checked ? "작성 예정" : "아이디어" } : item) }))} className="mt-1 h-4 w-4 accent-[#665174]"/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#F5F1F6] px-2 py-1 text-[10px] text-[#715B80]">{topic.kind}</span><span className="text-[10px] text-[#A49AA9]">{topic.status}</span><select aria-label={topic.title + " 진행 상태"} value={topic.status} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.value as TopicStatus } : item) }))} className="ml-auto max-w-28 rounded-md border border-[#EAE6E8] bg-white px-2 py-1 text-[10px]"><option value="아이디어">아이디어</option><option value="작성 예정">작성 예정</option><option value="작성 시작">작성 시작</option><option value="발행 완료">발행 완료</option></select></div><h4 className="mt-2 text-sm font-semibold leading-6">{topic.title}</h4><p className="mt-1 text-[11px] text-[#918995]">키워드: {topic.keyword}</p><p className="mt-1 text-[11px] leading-5 text-[#817787]">검색 의도: {topic.intent} · 연결 후보: {topic.affiliate}</p><p className="mt-1 text-[10px] text-[#A49AA9]">근거: {topic.basis} · 검색량/경쟁도: 미측정</p></div></div>
+              <div className="flex items-start gap-2"><input type="checkbox" aria-label={topic.title + " 작성 예정 선택"} checked={topic.status === "작성 예정"} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.checked ? "작성 예정" : "아이디어" } : item) }))} className="mt-1 h-4 w-4 accent-[#665174]"/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#F5F1F6] px-2 py-1 text-[10px] text-[#715B80]">{topic.kind}</span><span className="text-[10px] text-[#A49AA9]">{topic.status}</span><select aria-label={topic.title + " 진행 상태"} value={topic.status} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.value as TopicStatus } : item) }))} className="ml-auto max-w-28 rounded-md border border-[#EAE6E8] bg-white px-2 py-1 text-[10px]"><option value="아이디어">아이디어</option><option value="작성 예정">작성 예정</option><option value="작성 시작">작성 시작</option><option value="발행 완료">발행 완료</option></select></div><h4 className="mt-2 text-sm font-semibold leading-6">{topic.title}</h4><p className="mt-1 text-[11px] text-[#918995]">키워드: {topic.keyword}</p><p className="mt-1 text-[11px] leading-5 text-[#817787]">검색 의도: {topic.intent} · 연결 후보: {topic.affiliate}</p><p className="mt-1 text-[10px] text-[#A49AA9]">자료 확인: {topic.basis} · 검색량/경쟁도: 미측정</p></div></div>
               <div className="mt-3 flex flex-wrap items-center gap-2"><button onClick={() => selectForWriting(topic)} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">이 제목으로 글쓰기 →</button><button onClick={() => moveTopic(topicIndex, -1)} disabled={topicIndex === 0} className="rounded-lg border px-2.5 py-2 text-xs disabled:opacity-30">위로</button><button onClick={() => moveTopic(topicIndex, 1)} disabled={topicIndex === activeSeries.topics.length - 1} className="rounded-lg border px-2.5 py-2 text-xs disabled:opacity-30">아래로</button><button onClick={() => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: "제외" } : item) }))} className="rounded-lg border px-2.5 py-2 text-xs text-[#A16D79]">제외</button></div>
             </article>; })}</div>
             <div className="mt-4 border-t border-[#F0ECF1] pt-4"><label className="block text-xs text-[#817787]">직접 추가할 제목<input value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} placeholder="예: 나트랑 골프장 3곳 비교" className="mt-2 w-full rounded-lg border p-3 text-sm"/></label><button onClick={addManualTopic} disabled={!manualTitle.trim()} className="mt-2 rounded-lg border px-3 py-2 text-xs font-semibold text-[#665174] disabled:opacity-40">제목 추가</button></div>
