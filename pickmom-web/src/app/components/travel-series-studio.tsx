@@ -253,7 +253,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   }, { views: 0, clicks: 0, bookings: 0, revenue: 0 });
   const percent = (value: number, base: number) => base > 0 ? `${(value / base * 100).toFixed(1)}%` : "—";
   const won = (value: number) => new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 }).format(value) + "원";
-  const updatePerformance = (topicId: string, field: keyof TopicPerformance, value: string) => {
+  const updatePerformance = (topicId: string, field: "views" | "clicks" | "bookings" | "revenue" | "postUrl", value: string) => {
     updateActive((current) => ({ ...current, topics: current.topics.map((topic) => {
       if (topic.id !== topicId) return topic;
       const previous = topic.performance || { views: 0, clicks: 0, bookings: 0, revenue: 0 };
