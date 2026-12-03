@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import CompetitorAnalysis from "./components/competitor-analysis";
 import PopularPostTemplates from "./components/popular-post-templates";
 import WritingStudio from "./components/writing-studio";
+import TravelSeriesStudio from "./components/travel-series-studio";
 
 type Category = "리빙·제품" | "맛집·카페" | "여행·체험" | "교육 정보" | "부동산·주거" | "생활·정책";
 type Purpose = "경험 리뷰" | "비교·분석" | "정보 제공" | "문제 해결" | "추천·판매" | "직접 경험·방문 후기" | "정보 전달" | "추천·소개" | "문제 해결·노하우";
@@ -95,7 +96,7 @@ ${keyword}를 알아보는 분들에게 도움이 되도록 핵심 내용을 정
 }
 
 export default function Home() {
-  const [page, setPage] = useState<"home" | "keywords" | "templates" | "writing" | "calendar">("home");
+  const [page, setPage] = useState<"home" | "keywords" | "templates" | "writing" | "calendar" | "travel">("home");
   const [posts, setPosts] = useState<Post[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [showIdeas, setShowIdeas] = useState(false);
@@ -219,6 +220,7 @@ export default function Home() {
     { id: "writing" as const, label: "글쓰기", icon: "✎" },
     { id: "calendar" as const, label: "캘린더", icon: "▦" },
     { id: "keywords" as const, label: "트렌드", icon: "⌕" },
+    { id: "travel" as const, label: "여행 시리즈", icon: "✈" },
     { id: "templates" as const, label: "인기글 분석·템플릿", icon: "▤" },
   ];
 
@@ -329,6 +331,8 @@ export default function Home() {
               </section>
             </>
           )}
+          {page === "travel" && <TravelSeriesStudio onSelectTopic={(topic) => startWriting(topic.title, topic.keyword, "여행·체험", topic.purpose as Purpose, topic.researchBrief)} />}
+
           {page === "keywords" && <section className="rounded-2xl border border-[#ECE8EA] bg-white p-4 sm:p-6"><div className="mb-5"><h2 className="font-semibold">키워드 연구소</h2><p className="mt-1 text-xs leading-5 text-[#918995]">기존 키워드 분석 화면을 유지합니다. 검색 API 연결이나 인증 설정은 이번 화면 개편에서 변경하지 않습니다.</p></div><CompetitorAnalysis initialKeyword={directKeyword} onSelectKeyword={(keyword) => startWriting(keyword, keyword)} /></section>}
 
           {page === "templates" && <PopularPostTemplates />}
