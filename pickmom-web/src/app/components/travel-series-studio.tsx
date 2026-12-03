@@ -83,15 +83,16 @@ function makeTopics(destination: string, party: string, companions: string[], no
 
 function makeDiscountTopics(destination: string): TravelTopic[] {
   const place = destination.trim();
-  return [
+  const rows: Array<[string, string, string, string]> = [
     ["${place} 여행 할인 정보, 지금 확인할 쿠폰과 프로모션", "여행 할인", "호텔·항공·투어", "공식 프로모션과 적용 기간 확인"],
     ["${place} 호텔 할인코드와 카드 혜택, 예약 전 적용 조건 정리", "호텔 할인코드", "호텔 예약", "쿠폰 중복·결제수단·숙박일 조건 확인"],
     ["${place} 패키지여행 얼리버드·특가, 가격과 포함사항 비교", "패키지 특가", "여행사 패키지", "출발일·최종 결제액·추가 비용 확인"],
     ["${place} 리조트 프로모션, 조식·아동 혜택·연박 할인 확인", "리조트 프로모션", "호텔 예약", "대상 객실·아동 나이·투숙 기간 확인"],
     ["${place} 항공권 특가와 수하물 조건, 최종 결제액 비교", "항공권 특가", "항공권 예약", "유류할증료·수하물·환불 조건 확인"],
-  ].map(([title, keyword, affiliate, basis], index) => ({
-    id: `deal-${Date.now()}-${index}`, title: title.replaceAll("${place}", place), keyword: `${place} ${keyword}`,
-    kind: "할인·특가형", intent: "할인 적용 후 예약 여부 결정", affiliate, basis, status: "아이디어",
+  ];
+  return rows.map(([title, keyword, affiliate, basis], index) => ({
+    id: `deal-${Date.now()}-${index}`, title: title.split("${place}").join(place), keyword: `${place} ${keyword}`,
+    kind: "할인·특가형" as TopicKind, intent: "할인 적용 후 예약 여부 결정", affiliate, basis, status: "아이디어" as TopicStatus,
   }));
 }
 
@@ -148,7 +149,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   const generateDiscountIdeas = () => {
     if (!activeSeries) return;
     const deals = makeDiscountTopics(activeSeries.destination);
-    updateActive((current) => ({ ...current, topics: [...current.topics, ...deals] }));
+    updateActive((current) => ({ ...current, topics: [...current.topics, ...deals.filter((deal) => !current.topics.some((item) => item.title === deal.title))] }));
     setTab("series");
   };
 
@@ -228,10 +229,10 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
           {tab === "discount" && <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4"><h3 className="font-semibold">할인·특가 콘텐츠 발굴</h3><p className="mt-2 text-xs leading-5 text-[#918995]">현재 판매 중인 할인이나 최저가를 자동 확인하는 기능은 아직 연결되지 않았어요. 아래는 프로모션을 조사하기 위한 제목 후보이며, 실제 혜택·기간·적용 조건을 확인한 뒤 발행해야 합니다.</p><button onClick={generateDiscountIdeas} className="mt-3 rounded-lg bg-[#665174] px-4 py-2.5 text-xs font-semibold text-white">할인·특가 제목 생성</button></div>}
           <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
             <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">연재할 제목 선택</h3><span className="text-xs text-[#918995]">선택 {selectedCount}개</span></div>
-            <div className="space-y-3">{visibleTopics.filter((topic) => tab === "discount" ? topic.kind === "할인·특가형" : true).map((topic, index) => <article key={topic.id} className="rounded-xl border border-[#F0ECF1] p-3">
+            <div className="space-y-3">{visibleTopics.filter((topic) => tab === "discount" ? topic.kind === "할인·특가형" : true).map((topic) => { const topicIndex = activeSeries.topics.findIndex((item) => item.id === topic.id); return <article key={topic.id} className="rounded-xl border border-[#F0ECF1] p-3">
               <div className="flex items-start gap-2"><input type="checkbox" aria-label={topic.title + " 작성 예정 선택"} checked={topic.status === "작성 예정"} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.checked ? "작성 예정" : "아이디어" } : item) }))} className="mt-1 h-4 w-4 accent-[#665174]"/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#F5F1F6] px-2 py-1 text-[10px] text-[#715B80]">{topic.kind}</span><span className="text-[10px] text-[#A49AA9]">{topic.status}</span></div><h4 className="mt-2 text-sm font-semibold leading-6">{topic.title}</h4><p className="mt-1 text-[11px] text-[#918995]">키워드: {topic.keyword}</p><p className="mt-1 text-[11px] leading-5 text-[#817787]">검색 의도: {topic.intent} · 연결 후보: {topic.affiliate}</p><p className="mt-1 text-[10px] text-[#A49AA9]">근거: {topic.basis} · 검색량/경쟁도: 미측정</p></div></div>
-              <div className="mt-3 flex flex-wrap items-center gap-2"><button onClick={() => selectForWriting(topic)} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">이 제목으로 글쓰기 →</button><button onClick={() => moveTopic(index, -1)} disabled={index === 0} className="rounded-lg border px-2.5 py-2 text-xs disabled:opacity-30">위로</button><button onClick={() => moveTopic(index, 1)} disabled={index === visibleTopics.length - 1} className="rounded-lg border px-2.5 py-2 text-xs disabled:opacity-30">아래로</button><button onClick={() => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: "제외" } : item) }))} className="rounded-lg border px-2.5 py-2 text-xs text-[#A16D79]">제외</button></div>
-            </article>)}</div>
+              <div className="mt-3 flex flex-wrap items-center gap-2"><button onClick={() => selectForWriting(topic)} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">이 제목으로 글쓰기 →</button><button onClick={() => moveTopic(topicIndex, -1)} disabled={topicIndex === 0} className="rounded-lg border px-2.5 py-2 text-xs disabled:opacity-30">위로</button><button onClick={() => moveTopic(topicIndex, 1)} disabled={topicIndex === activeSeries.topics.length - 1} className="rounded-lg border px-2.5 py-2 text-xs disabled:opacity-30">아래로</button><button onClick={() => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: "제외" } : item) }))} className="rounded-lg border px-2.5 py-2 text-xs text-[#A16D79]">제외</button></div>
+            </article>; })}</div>
             <div className="mt-4 border-t border-[#F0ECF1] pt-4"><label className="block text-xs text-[#817787]">직접 추가할 제목<input value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} placeholder="예: 나트랑 골프장 3곳 비교" className="mt-2 w-full rounded-lg border p-3 text-sm"/></label><button onClick={addManualTopic} disabled={!manualTitle.trim()} className="mt-2 rounded-lg border px-3 py-2 text-xs font-semibold text-[#665174] disabled:opacity-40">제목 추가</button></div>
           </div>
           <p className="text-[10px] leading-5 text-[#A49AA9]">저장된 시리즈는 현재 브라우저에 보관됩니다. 생성된 제목은 검색량 검증이나 실시간 가격 비교 결과가 아닙니다. 실제 경험이 없는 경우 사전 조사형으로 작성하고, 할인·최저가 표현은 판매처의 현재 조건을 확인한 뒤 사용하세요.</p>
