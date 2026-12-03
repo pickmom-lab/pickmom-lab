@@ -6,6 +6,8 @@ type TravelMode = "자유여행" | "에어텔" | "패키지" | "아직 미정";
 type TopicStatus = "아이디어" | "작성 예정" | "작성 시작" | "발행 완료" | "제외";
 type TopicKind = "검색 유입형" | "비교·구매형" | "할인·특가형" | "경험·정보형";
 
+type TopicPerformance = { views: number; clicks: number; bookings: number; revenue: number; postUrl?: string; updatedAt?: string };
+
 type TravelTopic = {
   id: string;
   title: string;
@@ -15,6 +17,7 @@ type TravelTopic = {
   affiliate: string;
   basis: string;
   status: TopicStatus;
+  performance?: TopicPerformance;
 };
 
 type TravelSeries = {
@@ -156,7 +159,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   const [notes, setNotes] = useState("");
   const [series, setSeries] = useState<TravelSeries[]>([]);
   const [activeId, setActiveId] = useState("");
-  const [tab, setTab] = useState<"series" | "discount">("series");
+  const [tab, setTab] = useState<"series" | "discount" | "performance">("series");
   const [loaded, setLoaded] = useState(false);
   const [manualTitle, setManualTitle] = useState("");
 
@@ -243,6 +246,20 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
 
   const visibleTopics = activeSeries?.topics.filter((topic) => topic.status !== "제외") || [];
   const selectedCount = visibleTopics.filter((topic) => topic.status === "작성 예정").length;
+  const performanceTopics = activeSeries?.topics.filter((topic) => topic.status !== "제외") || [];
+  const performanceTotals = performanceTopics.reduce((total, topic) => {
+    const metrics = topic.performance || { views: 0, clicks: 0, bookings: 0, revenue: 0 };
+    return { views: total.views + metrics.views, clicks: total.clicks + metrics.clicks, bookings: total.bookings + metrics.bookings, revenue: total.revenue + metrics.revenue };
+  }, { views: 0, clicks: 0, bookings: 0, revenue: 0 });
+  const percent = (value: number, base: number) => base > 0 ? `${(value / base * 100).toFixed(1)}%` : "—";
+  const won = (value: number) => new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 }).format(value) + "원";
+  const updatePerformance = (topicId: string, field: keyof TopicPerformance, value: string) => {
+    updateActive((current) => ({ ...current, topics: current.topics.map((topic) => {
+      if (topic.id !== topicId) return topic;
+      const previous = topic.performance || { views: 0, clicks: 0, bookings: 0, revenue: 0 };
+      return { ...topic, performance: { ...previous, [field]: field === "postUrl" ? value : Math.max(0, Number(value) || 0), updatedAt: new Date().toISOString() } };
+    }) }));
+  };
 
   return <section className="mx-auto max-w-6xl space-y-5 pb-8">
     <div className="rounded-3xl bg-[#665174] p-6 text-white md:p-8">
@@ -267,6 +284,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
         <div className="flex flex-wrap gap-2 rounded-2xl border border-[#ECE8EA] bg-white p-2">
           <button onClick={() => setTab("series")} className={`rounded-xl px-4 py-3 text-xs font-semibold ${tab === "series" ? "bg-[#665174] text-white" : "text-[#817787]"}`}>여행 시리즈</button>
           <button onClick={() => setTab("discount")} className={`rounded-xl px-4 py-3 text-xs font-semibold ${tab === "discount" ? "bg-[#665174] text-white" : "text-[#817787]"}`}>할인·특가 주제</button>
+          <button onClick={() => setTab("performance")} className={`rounded-xl px-4 py-3 text-xs font-semibold ${tab === "performance" ? "bg-[#665174] text-white" : "text-[#817787]"}`}>성과 분석</button>
         </div>
         {series.length > 0 && <label className="block text-xs text-[#817787]">저장된 시리즈<select value={activeId} onChange={(event) => setActiveId(event.target.value)} className="mt-2 w-full rounded-xl border border-[#E6E0E8] bg-white p-3 text-sm text-[#29252D]">{series.map((item) => <option key={item.id} value={item.id}>{item.destination}{item.season ? ` · ${item.season}` : ""}</option>)}</select></label>}
         {!activeSeries ? <div className="rounded-2xl border border-dashed border-[#DED6E3] bg-white p-10 text-center"><p className="text-sm font-semibold text-[#665174]">아직 만든 여행 시리즈가 없어요.</p><p className="mt-2 text-xs text-[#918995]">왼쪽에 여행지를 입력하고 제목을 만들어 보세요.</p></div> : <>
@@ -275,14 +293,45 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
             <div className="mt-3 flex flex-wrap gap-2"><button onClick={generateDiscountIdeas} className="rounded-lg border border-[#D8C9E5] bg-[#F8F5FA] px-3 py-2 text-xs font-semibold text-[#665174]">할인·특가 제목 추가</button><button onClick={() => updateActive((current) => ({ ...current, topics: [...current.topics, ...makeTopics(current.destination, current.party, current.companions, current.notes, current.travelMode).filter((topic) => !current.topics.some((existing) => existing.title === topic.title))] }))} className="rounded-lg border px-3 py-2 text-xs text-[#665174]">주제 더 추천받기</button></div>
           </div>
           {tab === "discount" && <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4"><h3 className="font-semibold">할인·특가 콘텐츠 발굴</h3><p className="mt-2 text-xs leading-5 text-[#918995]">현재 판매 중인 할인이나 최저가를 자동 확인하는 기능은 아직 연결되지 않았어요. 아래는 프로모션을 조사하기 위한 제목 후보이며, 실제 혜택·기간·적용 조건을 확인한 뒤 발행해야 합니다.</p><button onClick={generateDiscountIdeas} className="mt-3 rounded-lg bg-[#665174] px-4 py-2.5 text-xs font-semibold text-white">할인·특가 제목 생성</button></div>}
-          <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
+          {tab === "performance" && <div className="space-y-4">
+            <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
+              <h3 className="font-semibold">여행 콘텐츠 성과 요약</h3>
+              <p className="mt-1 text-xs leading-5 text-[#918995]">네이버 블로그와 제휴 플랫폼에서 확인한 숫자를 글별로 입력하세요. 입력한 값은 이 브라우저에 저장되고 지표는 자동 계산됩니다.</p>
+              <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+                <div className="rounded-xl bg-[#F8F5FA] p-3"><p className="text-[10px] text-[#817787]">총 조회수</p><p className="mt-1 text-lg font-semibold text-[#493A54]">{performanceTotals.views.toLocaleString("ko-KR")}</p></div>
+                <div className="rounded-xl bg-[#F8F5FA] p-3"><p className="text-[10px] text-[#817787]">제휴 클릭</p><p className="mt-1 text-lg font-semibold text-[#493A54]">{performanceTotals.clicks.toLocaleString("ko-KR")}</p><p className="text-[10px] text-[#817787]">클릭률 {percent(performanceTotals.clicks, performanceTotals.views)}</p></div>
+                <div className="rounded-xl bg-[#F8F5FA] p-3"><p className="text-[10px] text-[#817787]">예약 건수</p><p className="mt-1 text-lg font-semibold text-[#493A54]">{performanceTotals.bookings.toLocaleString("ko-KR")}</p><p className="text-[10px] text-[#817787]">클릭 대비 {percent(performanceTotals.bookings, performanceTotals.clicks)}</p></div>
+                <div className="rounded-xl bg-[#F8F5FA] p-3"><p className="text-[10px] text-[#817787]">확정 수익</p><p className="mt-1 text-lg font-semibold text-[#493A54]">{won(performanceTotals.revenue)}</p><p className="text-[10px] text-[#817787]">클릭당 {performanceTotals.clicks ? won(performanceTotals.revenue / performanceTotals.clicks) : "—"}</p></div>
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
+              <h3 className="font-semibold">글별 실적 입력</h3>
+              <p className="mt-1 text-xs leading-5 text-[#918995]">발행한 글의 조회수, 제휴 링크 클릭, 예약 건수, 확정 수익을 입력하세요. 예약 건수와 수익은 취소·환불이 반영된 확정값으로 기록하는 것을 권장합니다.</p>
+              <div className="mt-3 space-y-3">{performanceTopics.map((topic) => {
+                const metrics = topic.performance || { views: 0, clicks: 0, bookings: 0, revenue: 0, postUrl: "" };
+                return <article key={topic.id} className="rounded-xl border border-[#F0ECF1] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold leading-5">{topic.title}</p><span className="rounded-full bg-[#F5F1F6] px-2 py-1 text-[10px] text-[#715B80]">{topic.status}</span></div>
+                  <label className="mt-3 block text-[10px] text-[#817787]">발행한 블로그 글 URL<input value={metrics.postUrl || ""} onChange={(event) => updatePerformance(topic.id, "postUrl", event.target.value)} placeholder="https://blog.naver.com/..." className="mt-1 w-full rounded-lg border border-[#E6E0E8] p-2.5 text-xs text-[#29252D]"/></label>
+                  <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
+                    <label className="text-[10px] text-[#817787]">조회수<input type="number" min="0" step="1" value={metrics.views} onChange={(event) => updatePerformance(topic.id, "views", event.target.value)} className="mt-1 w-full rounded-lg border border-[#E6E0E8] p-2.5 text-sm text-[#29252D]"/></label>
+                    <label className="text-[10px] text-[#817787]">제휴 링크 클릭<input type="number" min="0" step="1" value={metrics.clicks} onChange={(event) => updatePerformance(topic.id, "clicks", event.target.value)} className="mt-1 w-full rounded-lg border border-[#E6E0E8] p-2.5 text-sm text-[#29252D]"/></label>
+                    <label className="text-[10px] text-[#817787]">예약 건수<input type="number" min="0" step="1" value={metrics.bookings} onChange={(event) => updatePerformance(topic.id, "bookings", event.target.value)} className="mt-1 w-full rounded-lg border border-[#E6E0E8] p-2.5 text-sm text-[#29252D]"/></label>
+                    <label className="text-[10px] text-[#817787]">확정 수익(원)<input type="number" min="0" step="1" value={metrics.revenue} onChange={(event) => updatePerformance(topic.id, "revenue", event.target.value)} className="mt-1 w-full rounded-lg border border-[#E6E0E8] p-2.5 text-sm text-[#29252D]"/></label>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#817787]"><span>클릭률 {percent(metrics.clicks, metrics.views)}</span><span>예약 전환율 {percent(metrics.bookings, metrics.clicks)}</span><span>클릭당 수익 {metrics.clicks ? won(metrics.revenue / metrics.clicks) : "—"}</span></div>
+                </article>;
+              })}</div>
+            </div>
+            <p className="text-[10px] leading-5 text-[#A49AA9]">성과 데이터는 현재 브라우저의 로컬 저장소에만 보관됩니다. 제휴 플랫폼·네이버 블로그에서 자동 수집한 값이 아니며, 직접 확인한 실적을 입력해야 합니다. 여러 기기 간 동기화나 자동 예약 추적은 아직 지원하지 않습니다.</p>
+          </div>}
+          {tab !== "performance" && <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
             <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">연재할 제목 선택</h3><span className="text-xs text-[#918995]">선택 {selectedCount}개</span></div>
             <div className="space-y-3">{visibleTopics.filter((topic) => tab === "discount" ? topic.kind === "할인·특가형" : true).map((topic) => { const topicIndex = activeSeries.topics.findIndex((item) => item.id === topic.id); return <article key={topic.id} className="rounded-xl border border-[#F0ECF1] p-3">
               <div className="flex items-start gap-2"><input type="checkbox" aria-label={topic.title + " 작성 예정 선택"} checked={topic.status === "작성 예정"} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.checked ? "작성 예정" : "아이디어" } : item) }))} className="mt-1 h-4 w-4 accent-[#665174]"/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#F5F1F6] px-2 py-1 text-[10px] text-[#715B80]">{topic.kind}</span><span className="text-[10px] text-[#A49AA9]">{topic.status}</span><select aria-label={topic.title + " 진행 상태"} value={topic.status} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.value as TopicStatus } : item) }))} className="ml-auto max-w-28 rounded-md border border-[#EAE6E8] bg-white px-2 py-1 text-[10px]"><option value="아이디어">아이디어</option><option value="작성 예정">작성 예정</option><option value="작성 시작">작성 시작</option><option value="발행 완료">발행 완료</option></select></div><h4 className="mt-2 text-sm font-semibold leading-6">{topic.title}</h4><p className="mt-1 text-[11px] text-[#918995]">키워드: {topic.keyword}</p><p className="mt-1 text-[11px] leading-5 text-[#817787]">검색 의도: {topic.intent} · 연결 후보: {topic.affiliate}</p><p className="mt-1 text-[10px] text-[#817787]">예약 연결 가능성(주제 유형 기준): {topic.kind === "비교·구매형" || topic.kind === "할인·특가형" ? "높음" : topic.kind === "경험·정보형" ? "보통" : "낮음"} · 실제 클릭률·예약 전환율 데이터는 아닙니다.</p><p className="mt-1 text-[10px] text-[#A49AA9]">자료 확인: {topic.basis} · 검색량/경쟁도: 미측정</p></div></div>
               <div className="mt-3 flex flex-wrap items-center gap-2"><button onClick={() => selectForWriting(topic)} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">이 제목으로 글쓰기 →</button><button onClick={() => moveTopic(topicIndex, -1)} disabled={topicIndex === 0} className="rounded-lg border px-2.5 py-2 text-xs disabled:opacity-30">위로</button><button onClick={() => moveTopic(topicIndex, 1)} disabled={topicIndex === activeSeries.topics.length - 1} className="rounded-lg border px-2.5 py-2 text-xs disabled:opacity-30">아래로</button><button onClick={() => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: "제외" } : item) }))} className="rounded-lg border px-2.5 py-2 text-xs text-[#A16D79]">제외</button></div>
             </article>; })}</div>
             <div className="mt-4 border-t border-[#F0ECF1] pt-4"><label className="block text-xs text-[#817787]">직접 추가할 제목<input value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} placeholder="예: 나트랑 골프장 3곳 비교" className="mt-2 w-full rounded-lg border p-3 text-sm"/></label><button onClick={addManualTopic} disabled={!manualTitle.trim()} className="mt-2 rounded-lg border px-3 py-2 text-xs font-semibold text-[#665174] disabled:opacity-40">제목 추가</button></div>
-          </div>
+          </div>}
           <p className="text-[10px] leading-5 text-[#A49AA9]">저장된 시리즈는 현재 브라우저에 보관됩니다. 생성된 제목은 검색량 검증이나 실시간 가격 비교 결과가 아닙니다. 실제 경험이 없는 경우 사전 조사형으로 작성하고, 할인·최저가 표현은 판매처의 현재 조건을 확인한 뒤 사용하세요.</p>
         </>}
       </div>
