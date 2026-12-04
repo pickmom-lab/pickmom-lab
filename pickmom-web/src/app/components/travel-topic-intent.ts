@@ -20,7 +20,7 @@ export function getTravelTopicGroup(topic: { title: string; keyword: string; gro
   return topic.kind === "비교·구매형" ? "comparison" : "information";
 }
 
-export function parseTravelTopicSuggestions(memo: string) {
+export function parseTravelTopicSuggestions(memo: string, limit = 15) {
   const suggestions: { title: string; keyword: string; intent: string; group: TopicGroup }[] = [];
   const keywords = new Set<string>();
   for (const line of memo.split("\n")) {
@@ -33,7 +33,7 @@ export function parseTravelTopicSuggestions(memo: string) {
     const group = getTravelTopicGroup({ title, keyword, group: groupLabels[label as keyof typeof groupLabels] });
     suggestions.push({ keyword, title, intent: intent.slice(0, 180), group });
     keywords.add(key);
-    if (suggestions.length === 15) break;
+    if (suggestions.length >= limit) break;
   }
   return suggestions;
 }

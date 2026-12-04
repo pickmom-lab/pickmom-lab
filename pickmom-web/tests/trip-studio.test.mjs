@@ -6,6 +6,22 @@ import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseT
 import { buildPartyRoomTopics, partyComposition } from "../src/app/travel-series/travel-plan.ts";
 import { buildEvidenceTopics, inferPreparationStage, topicIntent } from "../src/app/travel-series/travel-topic-evidence.ts";
 import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "../src/app/travel-series/hawaii-topic-plan.ts";
+import { editorialTargets, selectEditorialBatch } from "../src/app/travel-series/editorial-batch.ts";
+
+test("the Hawaii campaign fills 30 slots using the existing ratio and excludes copies", () => {
+  const mix = { 예약형: 3, 정보형: 3, 비교형: 2 };
+  const candidates = ["하와이", "와이키키", "힐로"].flatMap(region =>
+    buildHawaiiPlaceTopics(region).map(topic => ({ ...topic, owner: { id: region } })));
+  const extra = { ...candidates[0], id: "duplicate-copy" };
+  const batch = selectEditorialBatch([...candidates, extra], mix);
+  assert.deepEqual(editorialTargets(30, mix), { 예약형: 11, 정보형: 11, 비교형: 8 });
+  assert.equal(batch.topics.length, 30);
+  assert.deepEqual(batch.picked, batch.targets);
+  assert.equal(new Set(batch.topics.map(topic => topic.title)).size, 30);
+  assert.equal(selectEditorialBatch(candidates.slice(0, 2), mix).topics.length, 2);
+  const completed = { ...candidates[0], id: "published-copy", status: "발행 완료" };
+  assert.ok(selectEditorialBatch([...candidates, completed], mix).topics.every(topic => topic.title !== completed.title));
+});
 
 test("an unstaged travel topic can join the appropriate preparation step", () => {
   assert.equal(inferPreparationStage("와이키키 호텔 객실 정원"), 3);
@@ -20,7 +36,7 @@ test("Hawaii common and regional queues carry distinct sourced topics without in
   const waikiki = buildHawaiiPlaceTopics("와이키키", [{ keyword: "와이키키 트롤리", provider: "google" }]);
   const hilo = buildHawaiiPlaceTopics("힐로");
   const all = [...common, ...waikiki, ...hilo];
-  assert.equal(all.length, 31);
+  assert.equal(all.length, 37);
   assert.equal(new Set(all.map(topic => topic.id)).size, all.length);
   assert.ok(all.every(topic => topic.evidence.length > 0));
   assert.equal(waikiki.find(topic => topic.id.endsWith("-trolley")).keyword, "와이키키 트롤리");

@@ -252,7 +252,7 @@ export default function IndependentTravelSeries() {
         fetch("/api/travel-keywords?" + keywordQuery),
         fetch("/api/openai/travel-research", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "topics", query: [
+        body: JSON.stringify({ mode: "editorial-topics", query: [
           destination.scope === "country" ? "국가 전체 여행 " + destination.country + ". 지역별 여행 거점, 교통 동선과 하위 지역별 비교 주제를 조사." : "여행지 " + destination.country + " " + destination.region,
           "구성원 " + (trip.travelers.map(member => partyName(member) + " (" + partyCountLabel(member) + ")").join(", ") || "미정"),
           "성인 3명 또는 성인 4명 이상이면 성인 정원, 실제 침대, 추가 침대, 대형 객실과 복수 객실 비교를 우선하세요. 입력 인원은 여행 일행 기준이며 숙소 정원이나 아동 나이는 공식 확인 전 단정하지 마세요.",
@@ -378,7 +378,7 @@ export default function IndependentTravelSeries() {
   if (studio) return <main className="min-h-screen bg-[#f1f6fc] px-4 py-6 text-slate-900 sm:px-7 sm:py-10">
     <TripDashboard
       topicsFor={item => linked(item).flatMap(series => series.topics.map(topic => ({
-        id: series.id + "/" + topic.id, title: topic.title, intent: topic.note, keyword: topic.keyword ?? hawaiiPlanningKeyword(topic.id), search: topic.search, evidence: topic.evidence,
+        id: series.id + "/" + topic.id, title: topic.title, kind: topic.kind, intent: topic.note, keyword: topic.keyword ?? hawaiiPlanningKeyword(topic.id), search: topic.search, evidence: topic.evidence,
         stage: stageIndex(topic), status: topic.status === "완료" ? "발행 완료" : topic.priority ? "작성 예정" : "아이디어",
       })))}
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}

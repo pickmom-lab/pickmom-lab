@@ -5,11 +5,12 @@ import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
 import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, saveDestinations, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
-import { companions, partyCountLabel, partyName, type Trip, type Companion } from "../travel-series/travel-plan";
+import { companions, defaultMix, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
+import { editorialReferences, selectEditorialBatch } from "../travel-series/editorial-batch";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
-type DashboardTopic = { id: string; title: string; status: string; stage?: number; intent: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
+type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; intent: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ProjectTopic = DashboardTopic & { owner: TripDestination };
 type Props = {
   topicsFor: (destination: TripDestination) => DashboardTopic[];
@@ -25,7 +26,7 @@ type Props = {
   onRefreshResearch: (destination: TripDestination) => void;
 };
 
-const tabs = ["개요", "글감", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
+const tabs = ["개요", "글감", "30편 제안", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
 type Section = typeof tabs[number];
 const field = "min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
 const secondary = "rounded-xl border border-blue-100 bg-white px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50";
@@ -282,6 +283,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const localProjects = selected ? childrenOf(selected) : [];
   const researchProjects = visibleProjects.filter(item => researchFor(item).canRefresh);
   const researching = researchProjects.some(item => researchFor(item).pending);
+  const editorial = section === "30편 제안" ? selectEditorialBatch(topics, defaultMix) : undefined;
   const parentProject = selected && !countryProject
     ? destinations.find(item => item.id === selected.parentId) ?? destinations.find(item => item.country === selected.country && item.scope === "country")
     : undefined;
@@ -515,6 +517,25 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         {isNhaTrang && <p className="whitespace-pre-line text-sm leading-7">{nhaTrangExperience}</p>}
         <TripActivity key={"activity/" + selected.id} value={activityFor(selected)} onSave={details => onSaveActivity(selected, details)} />
         <TripNotes key={"notes/" + selected.id} destination={selected} />
+      </Panel>}
+      {editorial && <Panel title="30편 발행 후보">
+        <p className="text-sm text-slate-700">예약형 {editorial.picked.예약형}/{editorial.targets.예약형}편 · 정보형 {editorial.picked.정보형}/{editorial.targets.정보형}편 · 비교형 {editorial.picked.비교형}/{editorial.targets.비교형}편</p>
+        <details className="mt-3 text-sm text-slate-700">
+          <summary className="cursor-pointer font-medium text-blue-900">제목을 고른 기준과 참고한 블로그</summary>
+          <p className="mt-2">지역·상품 이름과 객실 정원, 포함 혜택, 이동·예약 조건처럼 한 글에서 해결할 질문을 연결했어요. 공개 제목 분석은 2026년 12월 4일 기준이에요.</p>
+          <ul className="mt-2 space-y-1">{editorialReferences.map(source => <li key={source.id}>
+            <a className="underline" href={source.url} target="_blank" rel="noreferrer">{source.id}</a> · {source.scope} {source.count.toLocaleString("ko-KR")}편
+          </li>)}</ul>
+        </details>
+        {editorial.topics.length < 30 && <p className="mt-2 text-sm text-slate-600">현재 중복과 발행 완료 글을 제외하고 {editorial.topics.length}편을 골랐어요. 글감을 추가하거나 다시 조사하면 이 목록에 반영돼요.</p>}
+        <ol className="mt-3 divide-y divide-slate-100">
+          {editorial.topics.map((topic, index) => <li key={topic.id} className="py-3">
+            <p className="text-xs text-blue-900">{topic.owner.region} · {topic.kind}</p>
+            <button type="button" className="mt-1 text-left text-sm font-medium hover:underline" onClick={() => onWrite(topic.owner, topic.id)}>{index + 1}. {topic.title}</button>
+            {(topic.search || topic.keyword) && <p className="mt-1 text-xs text-slate-600">{topic.search?.provider === "naver" ? "네이버 연관검색어" : topic.search ? "Google 검색 제안" : "기획 키워드"} · {topic.search?.keyword ?? topic.keyword}</p>}
+            {!!topic.evidence?.length && <ul className="mt-1 flex flex-wrap gap-2">{topic.evidence.map(source => <li key={source.url}><a className="text-xs text-blue-800 underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul>}
+          </li>)}
+        </ol>
       </Panel>}
       {section === "사진 보관함" && <>
         <TripLibrary key={selected.id} fixedDestination={selected} />
