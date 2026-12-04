@@ -6,7 +6,7 @@ type TravelMode = "자유여행" | "에어텔" | "패키지" | "아직 미정";
 type TopicStatus = "아이디어" | "작성 예정" | "작성 시작" | "발행 완료" | "제외";
 type TopicKind = "검색 유입형" | "비교·구매형" | "할인·특가형" | "경험·정보형";
 
-type TopicGroup = "common" | "stay" | "golf" | "activities";
+type TopicGroup = "information" | "comparison" | "reservation";
 type TopicSeed = Omit<TravelTopic, "id" | "status">;
 
 type TravelTopic = {
@@ -18,7 +18,7 @@ type TravelTopic = {
   affiliate: string;
   basis: string;
   status: TopicStatus;
-  group?: TopicGroup;
+  group?: TopicGroup | "common" | "stay" | "golf" | "activities";
 };
 
 type TravelSeries = {
@@ -29,7 +29,6 @@ type TravelSeries = {
   travelMode: TravelMode;
   notes: string;
   lodgingName?: string;
-  includeGolf?: boolean;
   stayed?: boolean;
   playedGolf?: boolean;
   topics: TravelTopic[];
@@ -62,20 +61,22 @@ function describeCompanions(companions: string[]) {
 }
 const modeOptions: TravelMode[] = ["아직 미정", "자유여행", "에어텔", "패키지"];
 
-const topicGroups: Array<{ id: TopicGroup; label: string; keywords: string }> = [
-  { id: "common", label: "🧭 공통", keywords: "날씨·공항·항공·이심" },
-  { id: "stay", label: "🏨 숙소", keywords: "객실·조식·시설·픽업" },
-  { id: "golf", label: "⛳ 골프장", keywords: "그린피·캐디·카트·라운딩" },
-  { id: "activities", label: "📍 현지 체험", keywords: "투어·입장권·즐길 거리" },
+const topicGroups: Array<{ id: TopicGroup; label: string }> = [
+  { id: "information", label: "정보형" },
+  { id: "comparison", label: "비교형" },
+  { id: "reservation", label: "예약형" },
 ];
 
 function getTopicGroup(topic: TravelTopic): TopicGroup {
-  if (topic.group) return topic.group;
-  const subject = `${topic.title} ${topic.keyword}`;
-  if (/골프|라운딩|그린피/.test(subject)) return "golf";
-  if (/호텔|리조트|숙소|객실|조식|키즈클럽/.test(subject) && !/공항에서|공항.*이동 방법/.test(subject)) return "stay";
-  if (/투어|입장권|체험|액티비티|스파/.test(subject)) return "activities";
-  return "common";
+  if (topic.group === "information" || topic.group === "comparison" || topic.group === "reservation") return topic.group;
+  if (topic.kind === "할인·특가형") return "reservation";
+  if (topic.kind !== "비교·구매형") return "information";
+  if (/비교|선택| vs |차이/.test(topic.title)) return "comparison";
+  return /예약|특가|구매/.test(topic.title) ? "reservation" : "comparison";
+}
+
+function hasGolfNotes(notes: string) {
+  return /골프|라운딩|라운드|그린피|티타임/.test(notes);
 }
 
 function makeTopics(series: Omit<TravelSeries, "topics">): TravelTopic[] {
@@ -109,33 +110,33 @@ function makeTopics(series: Omit<TravelSeries, "topics">): TravelTopic[] {
     });
   };
 
-  add("common", trip, "날씨와 옷차림, 기온과 비에 대비하는 팁", "날씨 옷차림", "공식 기후 자료와 여행일 예보 확인");
-  add("common", trip, "공항에서 시내 가는 방법", "공항 시내 이동", "공항 공식 안내에서 교통편·운행 시간·요금 확인");
-  add("common", trip, "항공권 예약 전 비교 포인트", "항공권 예약", "수하물·환불 조건과 동일 일정 총액 확인", "항공권");
-  add("common", trip, withParty("여행 이심 예약과 데이터 선택"), "이심 예약", "데이터 제공량·사용 기간·기기 호환 여부 확인", "이심");
+  add("information", trip, "날씨와 옷차림, 기온과 비에 대비하는 팁", "날씨 옷차림", "공식 기후 자료와 여행일 예보 확인");
+  add("information", trip, "공항에서 시내 가는 방법", "공항 시내 이동", "공항 공식 안내에서 교통편·운행 시간·요금 확인");
+  add("comparison", trip, "항공권 예약 전 비교 포인트", "항공권 예약", "수하물·환불 조건과 동일 일정 총액 확인", "항공권");
+  add("comparison", trip, withParty("여행 이심 예약과 데이터 선택"), "이심 예약", "데이터 제공량·사용 기간·기기 호환 여부 확인", "이심");
 
-  add("stay", stay, "룸타입 예약 전 체크", "룸타입 예약", "객실 정원·침대 구성·추가 인원 요금 확인", "숙소 예약");
-  add("stay", stay, "조식·수영장 조건과 예약 팁", "조식 수영장 예약", "조식 포함 요금과 시설 이용 조건 확인", "숙소 예약");
-  add("stay", stay, "공항 픽업 예약 방법", "공항 픽업 예약", "픽업 위치·짐 적재량·차량별 요금 확인", "픽업 예약");
-  add("stay", stay, withParty("숙소 위치와 시설 정리"), "숙소 위치 시설", "위치·접근성·시설 공식 안내 확인");
-  add("stay", stay, "수영장·조식 이용 포인트", "수영장 조식 이용", "운영 시간·아동 요금·휴장 여부 확인");
+  add("reservation", stay, "룸타입 예약 전 체크", "룸타입 예약", "객실 정원·침대 구성·추가 인원 요금 확인", "숙소 예약");
+  add("reservation", stay, "조식·수영장 조건과 예약 팁", "조식 수영장 예약", "조식 포함 요금과 시설 이용 조건 확인", "숙소 예약");
+  add("reservation", stay, "공항 픽업 예약 방법", "공항 픽업 예약", "픽업 위치·짐 적재량·차량별 요금 확인", "픽업 예약");
+  add("information", stay, withParty("숙소 위치와 시설 정리"), "숙소 위치 시설", "위치·접근성·시설 공식 안내 확인");
+  add("information", stay, "수영장·조식 이용 포인트", "수영장 조식 이용", "운영 시간·아동 요금·휴장 여부 확인");
   if (visited && series.stayed) {
-    add("stay", stay, withParty("직접 묵은 후기"), "숙박 후기", "사용자가 제공한 실제 숙박 경험만 반영", "", true);
+    add("information", stay, withParty("직접 묵은 후기"), "숙박 후기", "사용자가 제공한 실제 숙박 경험만 반영", "", true);
   }
 
-  if (series.includeGolf || /골프|라운딩|그린피/.test(series.notes)) {
-    add("golf", golf, "그린피 예약 전 확인할 점", "그린피 예약", "평일·주말 요금과 티타임 조건 확인", "골프 예약");
-    add("golf", golf, "캐디·카트 포함 여부 체크", "캐디 카트 비용", "그린피 포함 항목·추가 비용·팁 확인", "골프 예약");
-    add("golf", golf, withParty("라운딩 패키지 예약 팁"), "라운딩 패키지", "최소 예약 인원·픽업·포함 항목 확인", "골프 패키지");
-    add("golf", golf, "라운딩 준비물과 옷차림 정리", "라운딩 준비물", "골프장 복장 규정과 장비 대여 안내 확인");
-    add("golf", golf, withParty("라운딩 일정 짜는 법"), "라운딩 일정", "이동 시간·티타임 간격·체크인 기준 확인");
+  if (hasGolfNotes(series.notes)) {
+    add("reservation", golf, "그린피 예약 전 확인할 점", "그린피 예약", "평일·주말 요금과 티타임 조건 확인", "골프 예약");
+    add("comparison", golf, "캐디·카트 포함 여부 체크", "캐디 카트 비용", "그린피 포함 항목·추가 비용·팁 확인", "골프 예약");
+    add("reservation", golf, withParty("라운딩 패키지 예약 팁"), "라운딩 패키지", "최소 예약 인원·픽업·포함 항목 확인", "골프 패키지");
+    add("information", golf, "라운딩 준비물과 옷차림 정리", "라운딩 준비물", "골프장 복장 규정과 장비 대여 안내 확인");
+    add("information", golf, withParty("라운딩 일정 짜는 법"), "라운딩 일정", "이동 시간·티타임 간격·체크인 기준 확인");
     if (visited && series.playedGolf) {
-      add("golf", golf, withParty("라운딩 직접 다녀온 후기"), "라운딩 후기", "사용자가 제공한 실제 라운딩 경험만 반영", "", true);
+      add("information", golf, withParty("라운딩 직접 다녀온 후기"), "라운딩 후기", "사용자가 제공한 실제 라운딩 경험만 반영", "", true);
     }
   }
 
   if (/스파|마사지|네일|쇼핑|맛집|식당|투어|액티비티/.test(series.notes)) {
-    add("activities", trip, "현지 체험과 즐길 거리, 예약 조건 정리", "현지 체험 예약", "운영사 공식 정보와 예약 조건 확인", "체험 예약");
+    add("reservation", trip, "현지 체험과 즐길 거리, 예약 조건 정리", "현지 체험 예약", "운영사 공식 정보와 예약 조건 확인", "체험 예약");
   }
 
   return topics.map((topic, index) => ({ ...topic, id: `${Date.now()}-${index}`, status: "아이디어" }));
@@ -162,7 +163,6 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   const [travelMode, setTravelMode] = useState<TravelMode>("아직 미정");
   const [notes, setNotes] = useState("");
   const [lodgingName, setLodgingName] = useState("");
-  const [includeGolf, setIncludeGolf] = useState(false);
   const [stayed, setStayed] = useState(false);
   const [playedGolf, setPlayedGolf] = useState(false);
   const [series, setSeries] = useState<TravelSeries[]>([]);
@@ -199,7 +199,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
     const details = {
       id, destination: destination.trim(), season: season.trim(), companions,
       travelMode, notes: notes.trim(),
-      lodgingName: lodgingName.trim(), includeGolf, stayed, playedGolf,
+      lodgingName: lodgingName.trim(), stayed, playedGolf,
       createdAt: new Date().toISOString(),
     };
     setSeries((old) => [{ ...details, topics: makeTopics(details) }, ...old]);
@@ -235,10 +235,10 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   const selectForWriting = (topic: TravelTopic) => {
     updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: "작성 시작" } : item) }));
     const isPreVisit = activeSeries?.travelMode === "아직 미정";
-    const purpose = topic.kind === "비교·구매형" ? "비교·분석"
-      : isPreVisit ? topic.kind === "할인·특가형" ? "비교·분석" : "정보 제공"
-      : topic.kind === "경험·정보형" ? "경험 리뷰"
-      : topic.kind === "할인·특가형" ? "추천·판매" : "정보 제공";
+    const group = getTopicGroup(topic);
+    const purpose = group === "comparison" || (isPreVisit && group === "reservation") ? "비교·분석"
+      : group === "reservation" ? "추천·판매"
+      : !isPreVisit && topic.kind === "경험·정보형" ? "경험 리뷰" : "정보 제공";
     const researchBrief = [
       "[여행 콘텐츠 조사 기준]",
       `여행지: ${activeSeries?.destination || ""}`,
@@ -277,11 +277,10 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
         <label className="block text-xs text-[#817787]">실제 이용한 여행 방식<select value={travelMode} onChange={(event) => setTravelMode(event.target.value as TravelMode)} className="mt-2 w-full rounded-xl border border-[#E6E0E8] bg-white p-3 text-sm text-[#29252D]">{modeOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
         <label className="block text-xs text-[#817787]">숙소 이름 (선택)<input value={lodgingName} onChange={(event) => setLodgingName(event.target.value)} placeholder="예: 알마 리조트" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm text-[#29252D]"/></label>
         <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-[#665869]">
-          <label className="flex items-center gap-2"><input type="checkbox" checked={includeGolf} onChange={(event) => setIncludeGolf(event.target.checked)} className="accent-[#665174]"/>골프 글감 포함</label>
           {travelMode !== "아직 미정" && <label className="flex items-center gap-2"><input type="checkbox" checked={stayed} onChange={(event) => setStayed(event.target.checked)} className="accent-[#665174]"/>직접 숙박했어요</label>}
-          {travelMode !== "아직 미정" && (includeGolf || /골프|라운딩|그린피/.test(notes)) && <label className="flex items-center gap-2"><input type="checkbox" checked={playedGolf} onChange={(event) => setPlayedGolf(event.target.checked)} className="accent-[#665174]"/>직접 라운딩했어요</label>}
+          {travelMode !== "아직 미정" && hasGolfNotes(notes) && <label className="flex items-center gap-2"><input type="checkbox" checked={playedGolf} onChange={(event) => setPlayedGolf(event.target.checked)} className="accent-[#665174]"/>직접 라운딩했어요</label>}
         </div>
-        <label className="block text-xs text-[#817787]">직접 경험 및 추가 소재<textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} placeholder="예: 골프 라운딩 경험, 이용한 리조트, 아이와 가고 싶은 곳, 부모님 여행 상품 조사 등. 쓰고 싶지 않은 소재는 입력하지 않아도 됩니다." className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm leading-6 text-[#29252D]"/></label>
+        <label className="block text-xs text-[#817787]">직접 경험 및 추가 소재<textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} placeholder="예: 나트랑에서 라운딩한 골프장, 리조트 조식 경험, 아이와 가보고 싶은 곳" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm leading-6 text-[#29252D]"/></label>
         <button type="button" onClick={generateSeries} disabled={!destination.trim()} className="w-full rounded-xl bg-[#665174] px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#C9C1CE]">여행 시리즈 제목 만들기 →</button>
       </div>
 
@@ -306,25 +305,22 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
               {topicGroups.map((group) => {
                 const topics = displayedTopics.filter((topic) => getTopicGroup(topic) === group.id);
                 if (topics.length === 0) return null;
-                const label = group.id === "stay" && activeSeries.lodgingName ? `🏨 ${activeSeries.lodgingName} (숙소)` : group.label;
                 return <section key={group.id} className="overflow-hidden rounded-xl border border-[#ECE5EF]">
                   <header className="border-b border-[#ECE5EF] bg-[#F7F3F9] px-4 py-3">
-                    <h4 className="font-semibold text-[#493A54]">{label}</h4>
-                    <p className="mt-0.5 text-xs text-[#665174]">{group.keywords}</p>
+                    <h4 className="font-semibold text-[#493A54]">{group.label}</h4>
                   </header>
                   <ul className="divide-y divide-[#F0ECF1]">
                     {topics.map((topic, index) => {
                       const isReview = topic.kind === "경험·정보형" && activeSeries.travelMode !== "아직 미정";
                       const isSales = topic.kind === "비교·구매형" || topic.kind === "할인·특가형";
-                      const badge = isReview ? "후기" : isSales ? "판매" : "정보";
-                      const badgeColor = isReview ? "bg-amber-100 text-amber-900" : isSales ? "bg-violet-100 text-violet-900" : "bg-sky-100 text-sky-900";
+                      const badge = isReview ? "후기" : "";
                       return <li key={topic.id} className="px-4 py-3">
                         <div className="flex items-start gap-2">
                           <input type="checkbox" aria-label={topic.title + " 작성 예정 선택"} checked={topic.status === "작성 예정"} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.checked ? "작성 예정" : "아이디어" } : item) }))} className="mt-1 h-4 w-4 shrink-0 accent-[#665174]"/>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                               <h5 className="text-sm font-semibold leading-6 text-[#29252D]">{topic.title}</h5>
-                              <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${badgeColor}`}>{badge}</span>
+                              {badge && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">{badge}</span>}
                               {isSales && topic.affiliate && <span className="text-xs text-[#665174]">🔗 {topic.affiliate}</span>}
                             </div>
                             <p className="mt-0.5 text-xs leading-5 text-[#665869]">{topic.keyword}</p>
