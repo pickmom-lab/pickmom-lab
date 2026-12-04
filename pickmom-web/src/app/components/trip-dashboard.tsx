@@ -90,24 +90,31 @@ function QueueIcon({ type }: { type: "edit" | "remove" }) {
   </svg>;
 }
 
-function groupTopics(topics: ProjectTopic[], stage?: number) {
-  if (stage !== undefined) return [{ label: travelStages[stage], entries: topics.filter(topic => topic.stage === stage) }];
-  return [...travelStages.map((label, index) => ({ label, entries: topics.filter(topic => topic.stage === index) })),
+type TopicGroup = { label: string; stage?: number; entries: ProjectTopic[] };
+
+function groupTopics(topics: ProjectTopic[], stage?: number): TopicGroup[] {
+  if (stage !== undefined) return [{ label: travelStages[stage], stage, entries: topics.filter(topic => topic.stage === stage) }];
+  return [...travelStages.map((label, index) => ({ label, stage: index, entries: topics.filter(topic => topic.stage === index) })),
     { label: "단계 미지정", entries: topics.filter(topic => topic.stage === undefined) }];
 }
 
-function GroupedTopics({ groups, showHeadings, renderTopic }: {
-  groups: ReturnType<typeof groupTopics>;
+function GroupedTopics({ groups, showHeadings, showEmptyStages = false, renderStageAction, renderTopic }: {
+  groups: TopicGroup[];
   showHeadings: boolean;
+  showEmptyStages?: boolean;
+  renderStageAction?: (stage: number) => ReactNode;
   renderTopic: (topic: ProjectTopic) => ReactNode;
 }) {
-  const populated = groups.filter(group => group.entries.length);
+  const populated = groups.filter(group => group.entries.length || (showEmptyStages && group.stage !== undefined));
   if (!populated.length) return <p className="text-sm text-slate-600">아직 등록된 글감이 없어요.</p>;
   return <>{populated.map(group => <section key={group.label} aria-label={group.label} className="mt-4 rounded-xl border border-slate-200 px-3">
-    {showHeadings && <h4 className="flex items-center justify-between border-b border-slate-200 py-3 text-sm font-semibold">
-      <span>{group.label}</span><span className="text-xs font-normal text-slate-600">{group.entries.length}편</span>
-    </h4>}
-    <ul className="divide-y">{group.entries.map(topic => <li key={topic.id} className="flex items-start gap-3 py-3">{renderTopic(topic)}</li>)}</ul>
+    {showHeadings && <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 py-3 text-sm">
+      <h4 className="font-semibold">{group.label}</h4>
+      {group.stage !== undefined && renderStageAction?.(group.stage)}
+      <span className="ml-auto text-xs text-slate-600">{group.entries.length}편</span>
+    </div>}
+    {group.entries.length ? <ul className="divide-y">{group.entries.map(topic => <li key={topic.id} className="flex items-start gap-3 py-3">{renderTopic(topic)}</li>)}</ul> :
+      <p className="py-3 text-sm text-slate-600">아직 등록된 글감이 없어요.</p>}
   </section>)}</>;
 }
 
@@ -529,7 +536,6 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
                     <span className="hidden text-xs text-slate-600 group-open:inline">접기</span>
                   </summary>
                   <StageTopics topics={entries} showRegion={projects.length > 1} onOpen={onWrite} />
-                  <button type="button" className="mx-4 mb-3 mt-1 text-xs font-medium text-blue-800 underline underline-offset-2" onClick={() => { setFilterProjectId(""); setStage(index); setSection("글감"); }}>이 단계 글감 관리</button>
                 </details>
               </li>;
             })}
@@ -562,12 +568,15 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
               {travelStages.map((label, index) => <option key={label} value={index}>{label}</option>)}
             </select>
           </label>
-          {selectedTopicIds.size ? <button type="button" className={primary} onClick={() => saveQueue([...selectedTopicIds], true)}>작성 예정 · {selectedTopicIds.size}편</button> : <button className={primary} onClick={() => onPlan(visibleProjects.length === 1 ? visibleProjects[0] : selected, stage, stage !== undefined || projects.length > 1)}>
-            {stage !== undefined ? "이 단계에 글감 추가" : projects.length > 1 ? `${visibleProjects.length === 1 && visibleProjects[0].id !== selected.id ? visibleProjects[0].region : selected.region + " 공통"} 글감 추가` : "글감 기획"}
-          </button>}
+          {selectedTopicIds.size > 0 && <button type="button" className={primary} onClick={() => saveQueue([...selectedTopicIds], true)}>작성 예정 · {selectedTopicIds.size}편</button>}
+          {stage !== undefined && <button type="button" className={secondary} onClick={() => onPlan(visibleProjects.length === 1 ? visibleProjects[0] : selected, stage, true)}>이 단계에 글감 추가</button>}
 
         </div>
-        <GroupedTopics groups={topicGroups} showHeadings renderTopic={topic => <>
+        <GroupedTopics groups={topicGroups} showHeadings showEmptyStages renderStageAction={index =>
+          <button type="button" className="rounded-md border border-blue-100 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-900 hover:bg-blue-100"
+            aria-label={travelStages[index] + " 이 단계 글감 관리"} aria-pressed={stage === index}
+            onClick={() => setStage(index)}>이 단계 글감 관리</button>
+        } renderTopic={topic => <>
           {topic.status === "아이디어" ? <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-blue-700"
             aria-label={topic.title + " 선택"} checked={selectedTopicIds.has(topic.id)}
             onChange={event => toggleTopicSelection(topic.id, event.target.checked)}
