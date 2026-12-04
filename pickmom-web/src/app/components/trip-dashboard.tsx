@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
-import { destinationId, listDestinations, nhaTrang, saveDestination, type TripDestination } from "./trip-photo-library";
+import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
 import { companions, partyCountLabel, partyName, type Trip, type Companion } from "../travel-series/travel-plan";
@@ -16,6 +16,7 @@ type Props = {
   onPlan: (destination: TripDestination, stage?: number) => void;
   onManageSeries: () => void;
   onCreatePlan: (destination: TripDestination, trip: Trip) => boolean;
+  onDeletePlan: (destination: TripDestination) => boolean;
   researchFor: (destination: TripDestination) => { message?: string; sources: { url: string; title: string }[] };
 };
 
@@ -34,7 +35,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   </section>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, researchFor }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, researchFor }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [section, setSection] = useState<Section>("개요");
@@ -48,6 +49,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const [details, setDetails] = useState("");
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -122,6 +124,25 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
     }
   }
 
+  async function remove(item: TripDestination) {
+    const name = item.scope === "country" ? item.country + " 전체" : item.region;
+    const detail = item.scope === "country" ? " 하위 여행지는 유지됩니다." : "";
+    if (!window.confirm(`${name} 여행지를 삭제할까요? 이 프로젝트의 글감, 사진, 기록과 성과가 삭제됩니다.${detail}`)) return;
+    setDeleting(true);
+    setError("");
+    try {
+      await deleteDestination(item.id);
+      setDestinations(previous => previous.filter(destination => destination.id !== item.id));
+      setSelected(undefined);
+      sessionStorage.removeItem(activeDestinationKey);
+      if (!onDeletePlan(item)) setError("여행지와 사진을 삭제했어요. 브라우저에 저장된 일부 글감과 기록을 지우지 못했어요.");
+    } catch {
+      setError("여행지를 삭제할 수 없어요. 다시 시도해 주세요.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const topics = selected ? topicsFor(selected) : [];
   const published = selected ? publishedFor(selected) : 0;
   const planned = topics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작");
@@ -150,7 +171,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           <button className={primary} onClick={() => setAdding(value => !value)}>{adding ? "닫기" : "여행지 추가"}</button></div>
       </div>
       {adding && <Panel title="새 여행지">
-        <form className="space-y-4" onSubmit={event => { event.preventDefault(); void add(); }}>
+        <form className="space-y-4" onSubmit={event => event.preventDefault()}>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm">국가 또는 지역<input className={field} required disabled={saving} list="studio-regions" value={region} maxLength={60} onChange={event => {
               setRegion(event.target.value);
@@ -180,7 +201,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
             <p className="mt-1 text-xs">글감 만들기를 선택하면 입력한 조건으로 웹 출처도 조사해요.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className={primary} disabled={saving || !traveler || !region.trim()}>{saving ? "여행지 확인 중…" : "여행지 추가하고 글감 만들기"}</button>
+            <button type="button" className={primary} disabled={saving || !traveler || !region.trim()} onClick={() => void add()}>{saving ? "여행지 확인 중…" : "여행지 추가하고 글감 만들기"}</button>
           </div>
         </form>
       </Panel>}
@@ -201,6 +222,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
     </> : <>
       <nav aria-label="여행 프로젝트 메뉴" className="flex flex-wrap gap-2">
         {tabs.map(tab => <button key={tab} onClick={() => { setSection(tab); setStage(undefined); }} aria-pressed={section === tab} className={section === tab ? primary : secondary}>{tab}</button>)}
+        <button type="button" disabled={deleting} onClick={() => void remove(selected)} className="ml-auto rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50">{deleting ? "삭제 중…" : "여행지 삭제"}</button>
       </nav>
       {section === "개요" && <>
         {countryProject && <Panel title="하위 여행지">

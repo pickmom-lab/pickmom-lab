@@ -10,6 +10,7 @@ export type TripPhoto = {
 };
 
 export const nhaTrang: TripDestination = { id: "vn-nha-trang", country: "베트남", region: "나트랑" };
+type DestinationRecord = TripDestination | { id: string; deleted: true };
 
 function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -43,8 +44,9 @@ async function transact<T>(
 }
 
 export async function listDestinations(): Promise<TripDestination[]> {
-  const saved = await transact<TripDestination[]>("destinations", "readonly", store => store.getAll());
-  return [nhaTrang, ...saved];
+  const records = await transact<DestinationRecord[]>("destinations", "readonly", store => store.getAll());
+  const saved = records.filter((item): item is TripDestination => !("deleted" in item));
+  return records.some(item => item.id === nhaTrang.id) ? saved : [nhaTrang, ...saved];
 }
 
 export function destinationId(country: string, region: string, scope?: TripDestination["scope"]) {
@@ -55,7 +57,34 @@ export function destinationId(country: string, region: string, scope?: TripDesti
 
 export function saveDestination(country: string, region: string, scope?: TripDestination["scope"]) {
   return transact("destinations", "readwrite", store =>
-    store.add({ id: destinationId(country, region, scope), country: country.trim(), region: region.trim(), scope }));
+    store.put({ id: destinationId(country, region, scope), country: country.trim(), region: region.trim(), scope }));
+}
+
+export async function deleteDestination(id: string) {
+  const db = await openLibrary();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(["destinations", "photos"], "readwrite");
+      const destinations = transaction.objectStore("destinations");
+      if (id === nhaTrang.id) {
+        // Keep the built-in project from being seeded again on refresh.
+        destinations.put({ id, deleted: true } satisfies DestinationRecord);
+      } else {
+        destinations.delete(id);
+      }
+      const photos = transaction.objectStore("photos");
+      const cursor = photos.index("destinationId").openKeyCursor(IDBKeyRange.only(id));
+      cursor.onsuccess = () => {
+        if (!cursor.result) return;
+        photos.delete(cursor.result.primaryKey);
+        cursor.result.continue();
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export function listTripPhotos(destination: string) {
