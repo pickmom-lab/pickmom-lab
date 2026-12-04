@@ -84,8 +84,21 @@ const hawaiiPlan: Seed[] = [
   ["hawaii-packing", "정보형", "출발 전 준비", "와이키키 해변과 화산 국립공원을 한 여행에 넣을 때 챙길 것", "해변 복장과 고지대 기온 대응, 걷는 신발과 섬 이동 수하물 기준을 따로 정리하세요.", /하와이.*(?:옷차림|준비물)|hawaii.*pack/i, [beach, volcano]],
 ];
 
+waikikiPlan.push(
+  ["waikiki-hanauma-backup", "정보형", local, "하나우마 베이 예약을 놓친 날 와이키키 가족 일정 바꾸기", "현장 입장 가능 여부를 공식 안내에서 확인하고, 입장이 어려울 때 이동 시간을 줄이는 해변 대안을 비교하세요.", /하나우마.*(?:매진|실패|현장)|hanauma.*walk.in/i, [hanauma, beach]],
+  ["waikiki-utv-driver", "비교형", action, "쿠알로아 UTV 직접 운전과 가이드 운전 중 우리 일행에 맞는 방식", "운전자 요건과 차량별 탑승 인원, 일행이 한 차량에 탈 수 있는지 비교하세요.", /utv.*(?:직접|가이드|ride.along)|쿠알로아.*운전/i, [kualoa, guide("쿠알로아랜치 가이드 운전 상품", "https://www.kualoa.com/tours-and-activities/utv-raptor-ride-along-tour")]],
+);
+hiloPlan.push(
+  ["hilo-wailuku-both", "예약형", action, "레인보우 폭포와 볼링포츠를 같은 날 볼 때 입장권을 두 번 사야 할까", "두 방문 지점이 같은 주립공원에 속하는지, 방문일의 입장권과 차량 비용 적용 범위를 확인하세요.", /레인보우.*볼링|rainbow.*boiling/i, [rainbow]],
+  ["hilo-split-evening", "정보형", budget, "마우나케아 별 보기 팀과 쉬고 싶은 팀의 힐로 저녁 일정 나누기", "별 보기 참가 여부를 먼저 정하고, 방문자센터 공식 안내와 가족별 복귀 시간을 기준으로 저녁 일정을 짜세요.", /마우나케아.*별|힐로.*별\s*보기|maunakea.*stargazing/i, [guide("하와이대 마우나케아 별 보기 안내", "https://hilo.hawaii.edu/maunakea/visitor-information/stargazing.php"), hilo]],
+);
+
 const plans: Record<string, Seed[]> = { 하와이: hawaiiPlan, 와이키키: waikikiPlan, 힐로: hiloPlan };
 const planningKeywords: Record<string, string> = {
+  "waikiki-hanauma-backup": "하나우마 베이 예약 실패 와이키키 대안",
+  "waikiki-utv-driver": "쿠알로아 UTV 직접 운전 가이드 운전 비교",
+  "hilo-wailuku-both": "레인보우 폭포 볼링포츠 주립공원 입장권",
+  "hilo-split-evening": "힐로 마우나케아 별 보기 가족 저녁 일정",
   "waikiki-airport": "와이키키 공항 이동 셔틀 버스 택시",
   "waikiki-beach": "와이키키 아이와 물놀이 쿠히오 포트 드러시",
   "waikiki-stay": "와이키키 숙소 위치 해변 쿠히오 애비뉴",
