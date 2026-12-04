@@ -1,4 +1,4 @@
-export type TripDestination = { id: string; country: string; region: string; scope?: "country" };
+export type TripDestination = { id: string; country: string; region: string; scope?: "country"; parentId?: string };
 export type PhotoSource = "직접 촬영" | "공식 자료";
 export type TripPhoto = {
   id: string;
@@ -56,8 +56,16 @@ export function destinationId(country: string, region: string, scope?: TripDesti
 }
 
 export function saveDestination(country: string, region: string, scope?: TripDestination["scope"]) {
-  return transact("destinations", "readwrite", store =>
-    store.put({ id: destinationId(country, region, scope), country: country.trim(), region: region.trim(), scope }));
+  return saveDestinations([{ id: destinationId(country, region, scope), country: country.trim(), region: region.trim(), scope }]);
+}
+
+export function saveDestinations(items: readonly [TripDestination, ...TripDestination[]]) {
+  return transact("destinations", "readwrite", store => {
+    const [first, ...rest] = items;
+    const request = store.put(first);
+    rest.forEach(item => store.put(item));
+    return request;
+  });
 }
 
 export async function deleteDestination(id: string) {

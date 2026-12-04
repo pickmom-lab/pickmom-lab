@@ -2,9 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { destinationId, nhaTrang } from "../src/app/components/trip-photo-library.ts";
 import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-plan.ts";
-import { countryForWholeProject, countryOptions, knownCountriesForRegion, suggestedRegions } from "../src/app/components/trip-geography.ts";
+import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, suggestedRegions } from "../src/app/components/trip-geography.ts";
 import { buildPartyRoomTopics, partyComposition } from "../src/app/travel-series/travel-plan.ts";
 import { buildEvidenceTopics, topicIntent } from "../src/app/travel-series/travel-topic-evidence.ts";
+
+test("recognized Hawaii destinations form separate regional projects", () => {
+  assert.deepEqual(parseTripRoute("하와이 와이키키 힐로"), { country: "미국", parent: "하와이", places: ["와이키키", "힐로"] });
+  assert.deepEqual(parseTripRoute("Waikīkī"), { country: "미국", parent: "하와이", places: ["와이키키"] });
+  assert.equal(parseTripRoute("하와이"), undefined);
+});
+
+test("explicit regional links also accept places the studio has never indexed", () => {
+  assert.deepEqual(parseTripRoute("오슬로, 그뤼네를뢰카, 비그되"), { parent: "오슬로", places: ["그뤼네를뢰카", "비그되"] });
+  assert.equal(parseTripRoute("로스 앤젤레스"), undefined);
+});
 
 test("hotel suggestions become distinct decision topics and retain the actual observed search phrase", () => {
   const hotel = "Sheraton Princess Kaiulani Waikiki Beach";

@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
-import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, type TripDestination } from "./trip-photo-library";
+import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, saveDestinations, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
 import { companions, partyCountLabel, partyName, type Trip, type Companion } from "../travel-series/travel-plan";
-import { countryForWholeProject, countryOptions, knownCountriesForRegion, suggestedRegions } from "./trip-geography";
+import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
 type DashboardTopic = { id: string; title: string; status: string; stage?: number; intent: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
@@ -41,6 +41,8 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [created, setCreated] = useState<TripDestination>();
+  const [createdAreas, setCreatedAreas] = useState<TripDestination[]>([]);
+  const [parentDraft, setParentDraft] = useState<TripDestination>();
   const createdAction = useRef<HTMLButtonElement>(null);
   const [section, setSection] = useState<Section>("개요");
   const [stage, setStage] = useState<number>();
@@ -50,6 +52,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const [countryCandidates, setCountryCandidates] = useState<CountryCandidate[]>([]);
   const [countryOpen, setCountryOpen] = useState(false);
   const [hotel, setHotel] = useState("");
+  const [areaHotels, setAreaHotels] = useState<Record<string, string>>({});
   const [details, setDetails] = useState("");
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -75,22 +78,43 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
     setStage(undefined);
   }
 
+  const parsedRoute = parseTripRoute(region);
+  const linkedRoute = parentDraft
+    ? { parent: parentDraft.region, country: parentDraft.country, places: parsedRoute?.parent === parentDraft.region ? parsedRoute.places : splitTripRegions(region) }
+    : parsedRoute;
+
+  function finishCreation(destination: TripDestination, areas: TripDestination[] = []) {
+    setCreated(destination);
+    setCreatedAreas(areas);
+    setAdding(false);
+    setRegion("");
+    setCountry("");
+    setCountryOpen(false);
+    setCountryCandidates([]);
+    setParentDraft(undefined);
+    setTraveler(undefined);
+    setHotel("");
+    setAreaHotels({});
+    setDetails("");
+  }
+
   async function add() {
     if (!traveler || !region.trim()) return;
     setSaving(true);
     setError("");
     try {
-      let resolvedCountry = country.trim();
-      const wholeCountry = countryForWholeProject(region);
-      const scope = wholeCountry && (!resolvedCountry || wholeCountry === resolvedCountry) ? "country" : undefined;
-      const regionName = scope && wholeCountry ? wholeCountry : region.trim();
+      let resolvedCountry = linkedRoute?.country || country.trim();
+      const lookup = linkedRoute?.parent ?? region.trim();
+      const wholeCountry = countryForWholeProject(lookup);
+      const scope = parentDraft?.scope ?? (wholeCountry && (!resolvedCountry || wholeCountry === resolvedCountry) ? "country" : undefined);
+      const regionName = scope && wholeCountry ? wholeCountry : lookup;
       if (scope && wholeCountry) resolvedCountry = wholeCountry;
       if (!resolvedCountry) {
-        const known = knownCountriesForRegion(region);
+        const known = knownCountriesForRegion(lookup);
         if (known.length === 1) {
           resolvedCountry = known[0];
         } else {
-          const response = await fetch("/api/travel-geography?" + new URLSearchParams({ region: region.trim() }));
+          const response = await fetch("/api/travel-geography?" + new URLSearchParams({ region: lookup }));
           const result = response.ok ? await response.json() as { candidates: CountryCandidate[]; exactCountry?: string } : undefined;
           if (result?.exactCountry) {
             resolvedCountry = result.exactCountry;
@@ -103,6 +127,47 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         }
       }
       const id = destinationId(resolvedCountry, regionName, scope);
+      if (linkedRoute) {
+        const parent = parentDraft ?? destinations.find(item => item.id === id) ?? { id, country: resolvedCountry, region: regionName, scope };
+        const ancestorIds = new Set([parent.id]);
+        let ancestorId = parent.parentId;
+        while (ancestorId && !ancestorIds.has(ancestorId)) {
+          ancestorIds.add(ancestorId);
+          ancestorId = destinations.find(item => item.id === ancestorId)?.parentId;
+        }
+        const areasById = new Map<string, TripDestination>();
+        for (const place of linkedRoute.places) {
+          const areaId = destinationId(resolvedCountry, place);
+          if (areaId === parent.id) continue;
+          if (ancestorIds.has(areaId)) {
+            setError(`${place}은 상위 여행지라 이곳의 하위 지역으로 추가할 수 없어요.`);
+            return;
+          }
+          const saved = destinations.find(item => item.id === areaId);
+          if (saved?.parentId && saved.parentId !== parent.id) {
+            setError(`${place}은 이미 다른 상위 여행지에 연결되어 있어요. 해당 프로젝트를 열어 주세요.`);
+            return;
+          }
+          areasById.set(areaId, { id: areaId, country: resolvedCountry, region: place, parentId: parent.id });
+        }
+        const areas = [...areasById.values()];
+        if (!areas.length) {
+          setError("상위 여행지와 다른 하위 지역 이름을 입력해 주세요.");
+          return;
+        }
+        await saveDestinations([parent, ...areas]);
+        setDestinations(await listDestinations());
+        for (const area of areas) {
+          if (topicsFor(area).length) continue;
+          const areaHotel = areas.length > 1 ? areaHotels[area.region] ?? "" : hotel;
+          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: details.trim(), season: "" })) {
+            setError("하위 여행지는 저장했지만 일부 글감을 저장하지 못했어요. 다시 시도해 주세요.");
+            return;
+          }
+        }
+        finishCreation(areas.length === 1 ? areas[0] : parent, areas.length > 1 ? areas : []);
+        return;
+      }
       let destination = destinations.find(item => item.id === id);
       if (!destination) {
         await saveDestination(resolvedCountry, regionName, scope);
@@ -115,15 +180,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         setError("여행지는 저장했지만 글감은 저장하지 못했어요. 다시 시도해 주세요.");
         return;
       }
-      setCreated(destination);
-      setAdding(false);
-      setRegion("");
-      setCountry("");
-      setCountryOpen(false);
-      setCountryCandidates([]);
-      setTraveler(undefined);
-      setHotel("");
-      setDetails("");
+      finishCreation(destination);
     } catch {
       setError("여행지를 저장할 수 없어요. 브라우저 저장 설정을 확인해 주세요.");
     } finally {
@@ -133,7 +190,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
 
   async function remove(item: TripDestination) {
     const name = item.scope === "country" ? item.country + " 전체" : item.region;
-    const detail = item.scope === "country" ? " 하위 여행지는 유지됩니다." : "";
+    const detail = destinations.some(destination => destination.parentId === item.id) || item.scope === "country" ? " 하위 여행지는 유지됩니다." : "";
     if (!window.confirm(`${name} 여행지를 삭제할까요? 이 프로젝트의 글감, 사진, 기록과 성과가 삭제됩니다.${detail}`)) return;
     setDeleting(true);
     setError("");
@@ -158,8 +215,11 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const research = selected ? researchFor(selected) : undefined;
   const createdName = created?.scope === "country" ? `${created.country} 전체` : [created?.country, created?.region].filter(Boolean).join(" ");
   const countryProject = selected?.scope === "country";
-  const localProjects = countryProject ? destinations.filter(item => item.country === selected?.country && item.scope !== "country") : [];
-  const parentProject = selected && !countryProject ? destinations.find(item => item.country === selected.country && item.scope === "country") : undefined;
+  const localProjects = selected ? destinations.filter(item =>
+    item.parentId === selected.id || (countryProject && item.country === selected.country && item.scope !== "country" && !item.parentId)) : [];
+  const parentProject = selected && !countryProject
+    ? destinations.find(item => item.id === selected.parentId) ?? destinations.find(item => item.country === selected.country && item.scope === "country")
+    : undefined;
 
   return <section className="mx-auto max-w-6xl space-y-5 pb-8" aria-label="PICKMOM TRIP STUDIO">
     <header className="overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#081e45] via-[#123e85] to-[#126fc4] px-6 py-9 text-white shadow-lg shadow-blue-950/10 md:px-10 md:py-12">
@@ -168,7 +228,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         sessionStorage.removeItem(activeDestinationKey);
         setSelected(undefined);
       }}>모든 여행지</button>}
-      {parentProject && <button className="mt-2 block text-sm text-sky-100 underline underline-offset-4" onClick={() => open(parentProject)}>{parentProject.country} 전체 프로젝트</button>}
+      {parentProject && <button className="mt-2 block text-sm text-sky-100 underline underline-offset-4" onClick={() => open(parentProject)}>{parentProject.scope === "country" ? parentProject.country + " 전체" : parentProject.region} 프로젝트</button>}
       <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-5xl">{selected ? (countryProject ? `${selected.country} 전체` : `${selected.country} ${selected.region}`) : "여행 콘텐츠 현황"}</h2>
       <p className="mt-4 max-w-lg text-sm leading-6 text-sky-100">{selected ? (isNhaTrang ? "알마 리조트 · 골프 · 가족여행" : "여행 기록과 글감을 한곳에서 관리하세요.") : "여행지별로 글감을 모으고, 사진과 기록을 연결하세요."}</p>
     </header>
@@ -179,38 +239,47 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         <div className="flex gap-2"><button className={secondary} onClick={onManageSeries}>저장된 연재 관리</button>
           <button className={primary} onClick={() => {
             setCreated(undefined);
+            setCreatedAreas([]);
+            setParentDraft(undefined);
             setAdding(value => !value);
           }}>{adding ? "닫기" : "여행지 추가"}</button></div>
       </div>
       {created && <section aria-label="여행지 생성 완료" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-200 bg-sky-50 p-5">
         <div role="status">
-          <p className="font-semibold text-blue-950">{createdName} 여행지를 만들었어요</p>
-          <p className="mt-1 text-sm text-slate-700">글감 후보 {topicsFor(created).length}편이 준비됐어요.</p>
-          {researchFor(created).message && <p className="mt-1 text-xs text-slate-600">{researchFor(created).message}</p>}
+          <p className="font-semibold text-blue-950">{createdAreas.length ? `${created.region} 아래에 ${createdAreas.map(area => area.region).join(", ")}를 연결했어요` : `${createdName} 여행지를 만들었어요`}</p>
+          {createdAreas.length ? <p className="mt-1 text-sm text-slate-700">{createdAreas.map(area => `${area.region} 글감 ${topicsFor(area).length}편`).join(" · ")}</p> : <>
+            <p className="mt-1 text-sm text-slate-700">글감 후보 {topicsFor(created).length}편이 준비됐어요.</p>
+            {researchFor(created).message && <p className="mt-1 text-xs text-slate-600">{researchFor(created).message}</p>}
+          </>}
         </div>
         <button ref={createdAction} type="button" className={primary} onClick={() => {
           open(created);
-          setSection("글감");
+          setSection(createdAreas.length ? "개요" : "글감");
           setCreated(undefined);
-        }}>글감 보기</button>
+          setCreatedAreas([]);
+        }}>{createdAreas.length ? created.region + " 프로젝트 보기" : "글감 보기"}</button>
       </section>}
-      {adding && <Panel title="새 여행지">
+      {adding && <Panel title={parentDraft ? parentDraft.region + " 하위 여행지 추가" : "새 여행지"}>
         <form className="space-y-4" onSubmit={event => event.preventDefault()}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm">국가 또는 지역<input className={field} required disabled={saving} list="studio-regions" value={region} maxLength={60} onChange={event => {
+            <label className="grid gap-1 text-sm">{parentDraft ? "하위 지역" : "국가 또는 지역"}<input className={field} required disabled={saving} list="studio-regions" value={region} maxLength={140} onChange={event => {
               setRegion(event.target.value);
               setCountryCandidates([]);
               setError("");
-            }} placeholder="예: 스위스, 인터라켄, 푸꾸옥" /></label>
+            }} placeholder={parentDraft ? "예: 와이키키, 힐로" : "예: 하와이, 와이키키, 힐로"} /></label>
             <datalist id="studio-regions">{suggestedRegions(country).map(name => <option key={name} value={name} />)}</datalist>
-            {countryOpen ? <label className="grid gap-1 text-sm">국가
+            {parentDraft ? <p className="self-end pb-2 text-sm text-slate-600">{parentDraft.country} · 상위 여행지 {parentDraft.region}</p> : countryOpen ? <label className="grid gap-1 text-sm">국가
               <select className={field} value={country} disabled={saving} onChange={event => setCountry(event.target.value)}>
                 <option value="">자동으로 찾기</option>
                 {countryCandidates.length > 0 && <optgroup label="지역 검색 결과">{countryCandidates.map(item => <option key={item.country} value={item.country}>{item.label}</option>)}</optgroup>}
                 <optgroup label="전체 국가 및 지역">{Array.from(new Set([...countryOptions, ...destinations.map(item => item.country)])).filter(name => !countryCandidates.some(item => item.country === name)).map(name => <option key={name} value={name}>{name}</option>)}</optgroup>
               </select>
-            </label> : <div className="self-end text-sm text-slate-600">나라만 입력하면 국가 전체 프로젝트가 만들어져요. <button type="button" className="text-blue-800 underline" onClick={() => setCountryOpen(true)}>국가 직접 선택</button></div>}
+            </label> : <div className="self-end text-sm text-slate-600"><button type="button" className="text-blue-800 underline" onClick={() => setCountryOpen(true)}>국가 직접 선택</button></div>}
           </div>
+          <p className="text-xs text-slate-600">{parentDraft ? "여러 지역은 쉼표로 나눠 적을 수 있어요." : "나라만 적으면 국가 전체 프로젝트가 열려요. 지역을 연결하려면 상위 여행지부터 쉼표로 나눠 적어 주세요."}</p>
+          {linkedRoute && linkedRoute.places.length > 0 && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-blue-950" role="status">
+            {linkedRoute.parent} 아래에 {linkedRoute.places.join(", ")}를 연결해요.
+          </p>}
           <fieldset><legend className="mb-2 text-sm font-medium">구성원</legend>
             <div className="flex flex-wrap gap-2">{companions.map(item => <label key={item} className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm">
               <input type="radio" name="traveler" required className="accent-blue-700" checked={traveler === item} onChange={() => setTraveler(item)} />
@@ -218,7 +287,11 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
             </label>)}</div>
             {traveler && <p className="mt-2 text-sm text-slate-600" role="status">{partyName(traveler)} 기준: {partyCountLabel(traveler)}</p>}
           </fieldset>
-          <label className="grid gap-1 text-sm">숙소 이름 (선택)<input className={field} value={hotel} maxLength={120} onChange={event => setHotel(event.target.value)} placeholder="예: 알마 리조트" /></label>
+          {linkedRoute && linkedRoute.places.length > 1 ? <div className="grid gap-3 sm:grid-cols-2">
+            {linkedRoute.places.map(place => <label key={place} className="grid gap-1 text-sm">{place} 숙소 (선택)
+              <input className={field} value={areaHotels[place] ?? ""} maxLength={120} onChange={event => setAreaHotels(previous => ({ ...previous, [place]: event.target.value }))} />
+            </label>)}
+          </div> : <label className="grid gap-1 text-sm">숙소 이름 (선택)<input className={field} value={hotel} maxLength={120} onChange={event => setHotel(event.target.value)} placeholder="예: 알마 리조트" /></label>}
           <label className="grid gap-1 text-sm">관심 활동이나 직접 이용한 경험 (선택)<textarea className={field} rows={3} value={details} maxLength={700} onChange={event => setDetails(event.target.value)} placeholder="예: 골프 라운딩, 보호자와 함께한 키즈 프로그램" /></label>
           <div className="rounded-xl bg-sky-50 p-3 text-sm text-slate-700">
             <p>비교 글감 예시 · 조식 포함과 불포함, 시내 숙소와 리조트, 골프 라운딩 총비용과 이동 조건</p>
@@ -249,19 +322,24 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         <button type="button" disabled={deleting} onClick={() => void remove(selected)} className="ml-auto rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50">{deleting ? "삭제 중…" : "여행지 삭제"}</button>
       </nav>
       {section === "개요" && <>
-        {countryProject && <Panel title="하위 여행지">
+        <Panel title="하위 여행지">
           <div className="flex flex-wrap gap-2">
-            {localProjects.map(item => <button key={item.id} className={secondary} onClick={() => open(item)}>{item.region}</button>)}
+            {localProjects.map(item => <button key={item.id} className={secondary} onClick={() => open(item)}>{item.region} · 글감 {topicsFor(item).length}편</button>)}
             <button className={primary} onClick={() => {
               sessionStorage.removeItem(activeDestinationKey);
               setSelected(undefined);
+              setCreated(undefined);
+              setCreatedAreas([]);
+              setParentDraft(selected);
               setCountry(selected.country);
-              setCountryOpen(true);
+              setCountryOpen(false);
+              setCountryCandidates([]);
+              setError("");
               setRegion("");
               setAdding(true);
-            }}>이 국가에 지역 추가</button>
+            }}>{countryProject ? "이 국가에 지역 추가" : "하위 지역 추가"}</button>
           </div>
-        </Panel>}
+        </Panel>
         <dl className="grid grid-cols-3 gap-3">
           {[["전체 글감", topics.length], ["작성 대기", planned.length], ["발행 완료", published]].map(([label, count]) => <div key={label} className="rounded-2xl border border-[#E9E2EC] bg-white p-4 md:p-6">
             <dt className="text-xs text-[#665174] md:text-sm">{label}</dt><dd className="mt-1 text-2xl font-semibold">{count}편</dd>

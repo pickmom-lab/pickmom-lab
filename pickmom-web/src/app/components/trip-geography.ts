@@ -22,6 +22,37 @@ const commonRegions: Record<string, string[]> = {
 };
 
 const normalize = (value: string) => value.trim().normalize("NFKC").toLocaleLowerCase("ko").replace(/\s+/g, "");
+const itineraryWord = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").normalize("NFC").toLowerCase();
+const hawaiiPlaces = new Map([
+  ["와이키키", "와이키키"], ["waikiki", "와이키키"],
+  ["힐로", "힐로"], ["hilo", "힐로"],
+  ["호놀룰루", "호놀룰루"], ["honolulu", "호놀룰루"],
+  ["마우이", "마우이"], ["maui", "마우이"],
+  ["카우아이", "카우아이"], ["kauai", "카우아이"],
+  ["코나", "코나"], ["kona", "코나"],
+  ["오아후", "오아후"], ["oahu", "오아후"],
+]);
+
+export function recognizeHawaiiRoute(input: string) {
+  const words = itineraryWord(input).split(/[\s,\/·>→]+/).filter(Boolean);
+  if (words[0] === "미국" || words[0] === "usa") words.shift();
+  if (words[0] === "하와이" || words[0] === "hawaii") words.shift();
+  const places = words.map(word => hawaiiPlaces.get(word));
+  if (!places.length || places.some(place => !place)) return undefined;
+  return { country: "미국", parent: "하와이", places: [...new Set(places.filter((place): place is string => Boolean(place)))] };
+}
+
+export function splitTripRegions(value: string) {
+  return [...new Map(value.split(/[,，\/·>→;]+/).map(place => place.trim()).filter(Boolean)
+    .map(place => [normalize(place), place] as const)).values()];
+}
+
+export function parseTripRoute(value: string): { country?: string; parent: string; places: string[] } | undefined {
+  const hawaii = recognizeHawaiiRoute(value);
+  if (hawaii) return hawaii;
+  const [parent, ...places] = splitTripRegions(value);
+  if (parent && places.length) return { parent, places };
+}
 const englishRegionNames = new Intl.DisplayNames("en", { type: "region" });
 const countryNames = new Map(codes.split(" ").flatMap(code =>
   [countryLabel(code), englishRegionNames.of(code) ?? code].map(name => [normalize(name), countryLabel(code)] as const)));
