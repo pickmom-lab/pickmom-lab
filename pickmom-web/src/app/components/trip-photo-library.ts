@@ -1,4 +1,4 @@
-export type TripDestination = { id: string; country: string; region: string };
+export type TripDestination = { id: string; country: string; region: string; scope?: "country" };
 export type PhotoSource = "직접 촬영" | "공식 자료";
 export type TripPhoto = {
   id: string;
@@ -47,14 +47,15 @@ export async function listDestinations(): Promise<TripDestination[]> {
   return [nhaTrang, ...saved];
 }
 
-export function destinationId(country: string, region: string) {
+export function destinationId(country: string, region: string, scope?: TripDestination["scope"]) {
   const names = [country, region].map(name => name.trim().normalize("NFC").toLocaleLowerCase("ko"));
+  if (scope === "country") return "country:" + names[0];
   return names[0] === "베트남" && names[1] === "나트랑" ? nhaTrang.id : JSON.stringify(names);
 }
 
-export function saveDestination(country: string, region: string) {
+export function saveDestination(country: string, region: string, scope?: TripDestination["scope"]) {
   return transact("destinations", "readwrite", store =>
-    store.add({ id: destinationId(country, region), country: country.trim(), region: region.trim() }));
+    store.add({ id: destinationId(country, region, scope), country: country.trim(), region: region.trim(), scope }));
 }
 
 export function listTripPhotos(destination: string) {

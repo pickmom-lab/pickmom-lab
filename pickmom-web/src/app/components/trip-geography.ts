@@ -22,6 +22,16 @@ const commonRegions: Record<string, string[]> = {
 };
 
 const normalize = (value: string) => value.trim().normalize("NFKC").toLocaleLowerCase("ko").replace(/\s+/g, "");
+const englishRegionNames = new Intl.DisplayNames("en", { type: "region" });
+const countryNames = new Map(codes.split(" ").flatMap(code =>
+  [countryLabel(code), englishRegionNames.of(code) ?? code].map(name => [normalize(name), countryLabel(code)] as const)));
+countryNames.set("한국", "대한민국");
+countryNames.set("체코공화국", "체코");
+countryNames.set("터키", "튀르키예");
+
+export function countryForWholeProject(value: string) {
+  return countryNames.get(normalize(value));
+}
 export const suggestedRegions = (country: string) =>
   Object.entries(commonRegions).find(([code]) => countryLabel(code) === country.trim())?.[1] ?? [];
 

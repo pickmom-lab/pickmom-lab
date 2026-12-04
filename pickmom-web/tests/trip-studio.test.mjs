@@ -2,7 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { destinationId, nhaTrang } from "../src/app/components/trip-photo-library.ts";
 import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-plan.ts";
-import { countryOptions, knownCountriesForRegion, suggestedRegions } from "../src/app/components/trip-geography.ts";
+import { countryForWholeProject, countryOptions, knownCountriesForRegion, suggestedRegions } from "../src/app/components/trip-geography.ts";
+import { buildPartyRoomTopics, partyComposition } from "../src/app/travel-series/travel-plan.ts";
+
+test("a country itinerary and its local projects have separate collections", () => {
+  assert.equal(countryForWholeProject("Switzerland"), "스위스");
+  assert.equal(countryForWholeProject("스위스"), "스위스");
+  assert.equal(countryForWholeProject("인터라켄"), undefined);
+  assert.notEqual(destinationId("스위스", "스위스", "country"), destinationId("스위스", "인터라켄"));
+});
+
+test("room suggestions use exact party sizes and add comparisons for adult triples and larger families", () => {
+  assert.deepEqual(partyComposition, {
+    아이랑: { adults: 2, children: 2 }, 부모님이랑: { adults: 4, children: 2 }, 대가족: { adults: 6, children: 2 },
+    커플: { adults: 2, children: 0 }, "성인 3인 이상": { adults: 3, children: 0 },
+  });
+  for (const [member, keyword] of [["성인 3인 이상", "트리플룸"], ["부모님이랑", "6인 가족"], ["대가족", "8인 가족"]]) {
+    const topics = buildPartyRoomTopics({ region: "인터라켄", travelers: [member], season: "", hotel: "", details: "" });
+    assert.ok(topics.some(topic => topic.kind === "예약형"));
+    assert.ok(topics.some(topic => topic.kind === "비교형" && topic.keyword.includes(keyword)));
+  }
+});
 
 test("European destinations and Asian destinations can infer their country by region alone", () => {
   assert.ok(countryOptions.length >= 249);

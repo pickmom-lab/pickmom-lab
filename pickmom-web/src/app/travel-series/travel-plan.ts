@@ -5,6 +5,23 @@ export const defaultMix: Mix = { 예약형: 3, 정보형: 3, 비교형: 2 };
 export const companions = ["아이랑", "부모님이랑", "대가족", "커플", "성인 3인 이상"] as const;
 export type Companion = typeof companions[number];
 
+export const partyComposition: Record<Companion, { adults: number; children: number }> = {
+  아이랑: { adults: 2, children: 2 },
+  부모님이랑: { adults: 4, children: 2 },
+  대가족: { adults: 6, children: 2 },
+  커플: { adults: 2, children: 0 },
+  "성인 3인 이상": { adults: 3, children: 0 },
+};
+
+export function partyCountLabel(member: Companion) {
+  const { adults, children } = partyComposition[member];
+  return `성인 ${adults}명${children ? ` · 아이 ${children}명` : ""}`;
+}
+
+export function partyName(member: Companion) {
+  return member === "성인 3인 이상" ? "성인 3명" : member;
+}
+
 export type Trip = {
   region: string;
   season: string;
@@ -12,6 +29,30 @@ export type Trip = {
   hotel: string;
   details: string;
 };
+
+export function buildPartyRoomTopics(trip: Trip) {
+  const stay = trip.hotel || trip.region;
+  return trip.travelers.flatMap(member => {
+    const { adults, children } = partyComposition[member];
+    if (adults === 2 && children === 0) return [];
+    const total = adults + children;
+    const party = children ? `${total}인 가족` : `성인 ${adults}명`;
+    const group = partyCountLabel(member);
+    const isLargeParty = adults >= 4;
+    const bedOptions = isLargeParty ? "대형 스위트 또는 풀빌라와 객실 여러 개" : "트리플룸과 엑스트라베드";
+    const topic = (suffix: string, kind: Kind, title: string, keyword: string, note: string) => ({
+      id: `party-${adults}-${children}-${suffix}`, kind, title, keyword, note,
+      stage: "숙소 예약", status: "예정" as const,
+    });
+    const capacity = topic("capacity", "예약형", `${stay} ${party} 객실 정원과 침대 조건`,
+      `${stay} ${group.replace(" · ", " ")} 객실 정원 ${children ? "아동 나이 추가 침대" : "트리플룸 엑스트라베드"}`,
+      `${group}은 여행 일행 기준이에요. 상품별 최대 정원, 성인과 아동 제한, 아동 나이, 실제 침대 수와 추가 침대 요금을 확인하세요.`);
+    if (adults === 2) return [capacity];
+    return [capacity, topic("compare", "비교형", `${stay} ${party} ${bedOptions} 비교`,
+      `${stay} ${party} ${isLargeParty ? "풀빌라 스위트 복수 객실" : "트리플룸 엑스트라베드 트윈룸"} 비교`,
+      `${group} 기준으로 같은 날짜의 총액, 침실·욕실과 침대 수, 취소 조건을 비교하세요. ${isLargeParty ? "복수 객실이면 객실 간 거리와 커넥팅 보장 여부도 확인하세요." : "트윈룸에 추가 침대를 넣어도 성인 3명 투숙이 허용되는지 확인하세요."}`)];
+  });
+}
 
 export type PlannedTopic = {
   id: string;
@@ -50,7 +91,7 @@ export function buildTravelPlan(trip: Trip, mix: Mix, excludedIds: ReadonlySet<s
   const detailFocus = detailTitles.slice(0, 2).join("·");
   const hasRoom = subjects.some((rule) => rule === detailRules[0]);
   const roomBooking = hasRoom ? "인원·침대 조건과 예약 전 확인할 점" : "객실 요금과 취소 조건 확인";
-  const tripNotes = [trip.season && "여행 시기 " + trip.season, party && "동행 " + party, trip.hotel && "호텔 " + trip.hotel].filter(Boolean).join(" · ");
+  const tripNotes = [trip.season && "여행 시기 " + trip.season, party && "구성원 " + trip.travelers.map(partyCountLabel).join(" / "), trip.hotel && "호텔 " + trip.hotel].filter(Boolean).join(" · ");
   const evidence = (note: string, detailed = false) => [note, tripNotes, detailed && details && "입력한 메모(확인 전)\n" + details].filter(Boolean).join("\n\n");
   type Seed = { kind: Kind; step: number; priority: number; title: string; note: string };
   const pool: Seed[] = [];

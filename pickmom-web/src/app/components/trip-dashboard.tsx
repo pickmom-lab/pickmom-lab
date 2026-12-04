@@ -5,8 +5,8 @@ import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
 import { destinationId, listDestinations, nhaTrang, saveDestination, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
-import { companions, type Trip, type Companion } from "../travel-series/travel-plan";
-import { countryOptions, knownCountriesForRegion, suggestedRegions } from "./trip-geography";
+import { companions, partyCountLabel, partyName, type Trip, type Companion } from "../travel-series/travel-plan";
+import { countryForWholeProject, countryOptions, knownCountriesForRegion, suggestedRegions } from "./trip-geography";
 
 type DashboardTopic = { id: string; title: string; status: string; stage?: number; intent: string; keyword?: string };
 type Props = {
@@ -71,6 +71,10 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
     setError("");
     try {
       let resolvedCountry = country.trim();
+      const wholeCountry = countryForWholeProject(region);
+      const scope = wholeCountry && (!resolvedCountry || wholeCountry === resolvedCountry) ? "country" : undefined;
+      const regionName = scope && wholeCountry ? wholeCountry : region.trim();
+      if (scope && wholeCountry) resolvedCountry = wholeCountry;
       if (!resolvedCountry) {
         const known = knownCountriesForRegion(region);
         if (known.length === 1) {
@@ -88,10 +92,10 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           }
         }
       }
-      const id = destinationId(resolvedCountry, region);
+      const id = destinationId(resolvedCountry, regionName, scope);
       let destination = destinations.find(item => item.id === id);
       if (!destination) {
-        await saveDestination(resolvedCountry, region);
+        await saveDestination(resolvedCountry, regionName, scope);
         const updated = await listDestinations();
         setDestinations(updated);
         destination = updated.find(item => item.id === id);
@@ -123,6 +127,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const planned = topics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작");
   const isNhaTrang = selected?.id === nhaTrang.id;
   const research = selected ? researchFor(selected) : undefined;
+  const countryProject = selected?.scope === "country";
+  const localProjects = countryProject ? destinations.filter(item => item.country === selected?.country && item.scope !== "country") : [];
+  const parentProject = selected && !countryProject ? destinations.find(item => item.country === selected.country && item.scope === "country") : undefined;
 
   return <section className="mx-auto max-w-6xl space-y-5 pb-8" aria-label="PICKMOM TRIP STUDIO">
     <header className="overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#081e45] via-[#123e85] to-[#126fc4] px-6 py-9 text-white shadow-lg shadow-blue-950/10 md:px-10 md:py-12">
@@ -131,7 +138,8 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         sessionStorage.removeItem(activeDestinationKey);
         setSelected(undefined);
       }}>모든 여행지</button>}
-      <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-5xl">{selected ? `${selected.country} ${selected.region}` : "여행 콘텐츠 현황"}</h2>
+      {parentProject && <button className="mt-2 block text-sm text-sky-100 underline underline-offset-4" onClick={() => open(parentProject)}>{parentProject.country} 전체 프로젝트</button>}
+      <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-5xl">{selected ? (countryProject ? `${selected.country} 전체` : `${selected.country} ${selected.region}`) : "여행 콘텐츠 현황"}</h2>
       <p className="mt-4 max-w-lg text-sm leading-6 text-sky-100">{selected ? (isNhaTrang ? "알마 리조트 · 골프 · 가족여행" : "여행 기록과 글감을 한곳에서 관리하세요.") : "여행지별로 글감을 모으고, 사진과 기록을 연결하세요."}</p>
     </header>
     {error && <p className="rounded-lg border border-rose-200 bg-white p-3 text-sm text-rose-800" role="status">{error}</p>}
@@ -144,11 +152,11 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       {adding && <Panel title="새 여행지">
         <form className="space-y-4" onSubmit={event => { event.preventDefault(); void add(); }}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm">지역<input className={field} required disabled={saving} list="studio-regions" value={region} maxLength={60} onChange={event => {
+            <label className="grid gap-1 text-sm">국가 또는 지역<input className={field} required disabled={saving} list="studio-regions" value={region} maxLength={60} onChange={event => {
               setRegion(event.target.value);
               setCountryCandidates([]);
               setError("");
-            }} placeholder="예: 푸꾸옥, 파리, 인터라켄" /></label>
+            }} placeholder="예: 스위스, 인터라켄, 푸꾸옥" /></label>
             <datalist id="studio-regions">{suggestedRegions(country).map(name => <option key={name} value={name} />)}</datalist>
             {countryOpen ? <label className="grid gap-1 text-sm">국가
               <select className={field} value={country} disabled={saving} onChange={event => setCountry(event.target.value)}>
@@ -156,11 +164,12 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
                 {countryCandidates.length > 0 && <optgroup label="지역 검색 결과">{countryCandidates.map(item => <option key={item.country} value={item.country}>{item.label}</option>)}</optgroup>}
                 <optgroup label="전체 국가 및 지역">{Array.from(new Set([...countryOptions, ...destinations.map(item => item.country)])).filter(name => !countryCandidates.some(item => item.country === name)).map(name => <option key={name} value={name}>{name}</option>)}</optgroup>
               </select>
-            </label> : <div className="self-end text-sm text-slate-600">지역 이름으로 국가를 찾아요. <button type="button" className="text-blue-800 underline" onClick={() => setCountryOpen(true)}>국가 직접 선택</button></div>}
+            </label> : <div className="self-end text-sm text-slate-600">나라만 입력하면 국가 전체 프로젝트가 만들어져요. <button type="button" className="text-blue-800 underline" onClick={() => setCountryOpen(true)}>국가 직접 선택</button></div>}
           </div>
-          <fieldset><legend className="mb-2 text-sm font-medium">동행</legend>
+          <fieldset><legend className="mb-2 text-sm font-medium">구성원</legend>
             <div className="flex flex-wrap gap-2">{companions.map(item => <label key={item} className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm">
-              <input type="radio" name="traveler" required className="accent-blue-700" checked={traveler === item} onChange={() => setTraveler(item)} />{item}
+              <input type="radio" name="traveler" required className="accent-blue-700" checked={traveler === item} onChange={() => setTraveler(item)} />
+              <span>{partyName(item)}{partyName(item) !== partyCountLabel(item) && <span className="block text-xs text-slate-600">{partyCountLabel(item)}</span>}</span>
             </label>)}</div>
           </fieldset>
           <label className="grid gap-1 text-sm">숙소 이름 (선택)<input className={field} value={hotel} maxLength={120} onChange={event => setHotel(event.target.value)} placeholder="예: 알마 리조트" /></label>
@@ -177,11 +186,11 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       {Array.from(new Set(destinations.map(item => item.country))).map(name => <section key={name} aria-label={name}>
         <h4 className="mb-2 text-sm font-semibold text-[#665174]">{name}</h4>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {destinations.filter(item => item.country === name).map(item => {
+          {destinations.filter(item => item.country === name).sort((left, right) => Number(right.scope === "country") - Number(left.scope === "country")).map(item => {
             const total = topicsFor(item).length;
             const done = publishedFor(item);
             return <button key={item.id} onClick={() => open(item)} className="rounded-2xl border border-blue-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md">
-              <span className="block text-xl font-semibold">{item.region}</span>
+              <span className="block text-xl font-semibold">{item.scope === "country" ? item.country + " 전체" : item.region}</span>
               {item.id === nhaTrang.id && <span className="mt-1 block text-xs text-[#665174]">알마 리조트 · 골프 · 가족여행</span>}
               <span className="mt-4 block text-sm text-[#665174]">{done} / {total}편 발행</span>
             </button>;
@@ -193,6 +202,19 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         {tabs.map(tab => <button key={tab} onClick={() => { setSection(tab); setStage(undefined); }} aria-pressed={section === tab} className={section === tab ? primary : secondary}>{tab}</button>)}
       </nav>
       {section === "개요" && <>
+        {countryProject && <Panel title="하위 여행지">
+          <div className="flex flex-wrap gap-2">
+            {localProjects.map(item => <button key={item.id} className={secondary} onClick={() => open(item)}>{item.region}</button>)}
+            <button className={primary} onClick={() => {
+              sessionStorage.removeItem(activeDestinationKey);
+              setSelected(undefined);
+              setCountry(selected.country);
+              setCountryOpen(true);
+              setRegion("");
+              setAdding(true);
+            }}>이 국가에 지역 추가</button>
+          </div>
+        </Panel>}
         <dl className="grid grid-cols-3 gap-3">
           {[["전체 글감", topics.length], ["작성 대기", planned.length], ["발행 완료", published]].map(([label, count]) => <div key={label} className="rounded-2xl border border-[#E9E2EC] bg-white p-4 md:p-6">
             <dt className="text-xs text-[#665174] md:text-sm">{label}</dt><dd className="mt-1 text-2xl font-semibold">{count}편</dd>

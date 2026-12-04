@@ -7,7 +7,7 @@ import { nhaTrang, type TripDestination } from "../components/trip-photo-library
 import { nhaTrangTopics, travelStages } from "../components/nha-trang-plan";
 import { validTravelUrl } from "../components/travel-writing";
 
-import { buildTravelPlan, companions, defaultMix, kinds, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
+import { buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; priority?: boolean; keyword?: string };
 type ResearchSource = { url: string; title: string };
 type Series = { id: string; title: string; region: string; topics: Topic[]; trip?: Trip; destinationId?: string; sources?: ResearchSource[] };
@@ -112,8 +112,14 @@ export default function IndependentTravelSeries() {
     if (!ready) return false;
     const seriesId = crypto.randomUUID();
     const stay = trip.hotel || destination.region;
-    const topics: Topic[] = buildTravelPlan(trip, defaultMix).map(topic => ({ ...topic, keyword: topic.title }));
-    if (!trip.hotel) topics.unshift({
+    const topics: Topic[] = [...buildPartyRoomTopics(trip), ...buildTravelPlan(trip, defaultMix).map(topic => ({ ...topic, keyword: topic.title }))];
+    if (destination.scope === "country") topics.unshift({
+      id: "country-itinerary", status: "예정", kind: "비교형", stage: "여행지 결정",
+      title: destination.country + " 여행 지역과 숙박 거점 고르는 법",
+      keyword: destination.country + " 여행 지역 비교 숙박 거점 이동 동선",
+      note: "후보 지역별 교통, 이동 시간, 일정을 비교하세요. 지역별 숙소·체험은 해당 지역 프로젝트에서 따로 정리할 수 있어요.",
+    });
+    if (!trip.hotel && destination.scope !== "country") topics.unshift({
       id: "stay-location", status: "예정", kind: "비교형", stage: "숙소 예약",
       title: destination.region + " 시내 숙소와 리조트 선택 기준",
       keyword: destination.region + " 시내 호텔 리조트 비교", note: "이동 시간, 식사 선택지, 동행에게 필요한 시설을 비교하세요. 실제 숙소와 지역 조건은 공식 안내에서 확인하세요.",
@@ -142,8 +148,9 @@ export default function IndependentTravelSeries() {
       const response = await fetch("/api/openai/travel-research", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "topics", query: [
-          "여행지 " + destination.country + " " + destination.region,
-          "동행 " + (trip.travelers.join(", ") || "미정"),
+          destination.scope === "country" ? "국가 전체 여행 " + destination.country + ". 지역별 여행 거점, 교통 동선과 하위 지역별 비교 주제를 조사." : "여행지 " + destination.country + " " + destination.region,
+          "구성원 " + (trip.travelers.map(member => partyName(member) + " (" + partyCountLabel(member) + ")").join(", ") || "미정"),
+          "성인 3명 또는 성인 4명 이상이면 성인 정원, 실제 침대, 추가 침대, 대형 객실과 복수 객실 비교를 우선하세요. 입력 인원은 여행 일행 기준이며 숙소 정원이나 아동 나이는 공식 확인 전 단정하지 마세요.",
           trip.hotel ? "숙소 " + trip.hotel : "숙소 미정. 지역별 숙소 선택과 이동·시설 비교를 조사.",
           "관심 활동 또는 여행 메모 " + (trip.details || "미입력. 목적지 공식 관광 안내에서 여행 준비와 체험 후보를 조사."),
         ].join("\n") }),
@@ -192,7 +199,7 @@ export default function IndependentTravelSeries() {
       region, travelers, season: String(values.get("season") || "").trim(),
       hotel: String(values.get("hotel") || "").trim(), details: String(values.get("details") || "").trim(),
     };
-    const series: Series = { id: crypto.randomUUID(), title, region, trip, destinationId: project?.id, topics: buildTravelPlan(trip, newMix) };
+    const series: Series = { id: crypto.randomUUID(), title, region, trip, destinationId: project?.id, topics: [...buildPartyRoomTopics(trip), ...buildTravelPlan(trip, newMix)] };
     if (save({ series: [series, ...workspace.series], activeId: series.id })) {
       setSeriesForm(false);
       setTravelers([]);
@@ -330,8 +337,8 @@ export default function IndependentTravelSeries() {
             <legend className="text-sm font-semibold">여행 구성원</legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {companions.map((member) => <label key={member} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-[#d8cedd] px-3 py-2 text-sm">
-                <input type="checkbox" checked={travelers.includes(member)} className="accent-[#604773]"
-                  onChange={(event) => setTravelers((items) => event.target.checked ? [...items, member] : items.filter((item) => item !== member))} />{member}
+                <input type="radio" name="member" checked={travelers.includes(member)} className="accent-[#604773]"
+                  onChange={() => setTravelers([member])} /><span>{partyName(member)}<span className="block text-xs text-slate-600">{partyCountLabel(member)}</span></span>
               </label>)}
             </div>
           </fieldset>
