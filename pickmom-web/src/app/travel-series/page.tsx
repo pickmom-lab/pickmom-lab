@@ -8,6 +8,7 @@ import { nhaTrangEditorialUpdates, nhaTrangTopics, travelStages } from "../compo
 import { validTravelUrl } from "../components/travel-writing";
 import { buildEvidenceTopics, inferPreparationStage, keywordTopicKey, topicKey, travelSearchSubject, type SearchSignal, type TopicSource } from "./travel-topic-evidence";
 import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "./hawaii-topic-plan";
+import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
 import { buildPartyRoomTopics, buildTravelDecisionTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
 import { editorialTargets, selectEditorialBatch } from "./editorial-batch";
@@ -49,6 +50,31 @@ function stageIndex(topic: Topic) {
   const aliases: Record<string, number> = { "여행 시기·예산": 1, "항공·이동": 2, "숙소 선택": 3, "일정·현지 체험": 4, "출발 준비": 5 };
   if (topic.stage === "항공·이동" || topic.stage === "일정·현지 체험") return inferPreparationStage(topic.title, topic.keyword) ?? aliases[topic.stage];
   return (topic.stage ? aliases[topic.stage] : undefined) ?? inferPreparationStage(topic.title, topic.keyword);
+}
+
+const legacyFlightTopics = new Set([
+  "plan-예약형-0", "plan-비교형-1", "decision-arrival-window", "decision-baggage-rule", "decision-flight-type",
+]);
+
+function classifyLegacyFlight(topic: Topic): Topic {
+  return legacyFlightTopics.has(topic.id) && topic.generated && !topic.edited && topic.status !== "완료"
+    ? { ...topic, kind: "정보형" }
+    : topic;
+}
+
+function refreshPhuQuocTopics(seriesId: string, existing: Topic[], signals: SearchSignal[] = []): Topic[] {
+  const curated = buildPhuQuocTopics(signals);
+  const existingById = new Map(existing.map(topic => [topic.id, topic]));
+  const curatedIds = new Set(curated.map(topic => topic.id));
+  const preserved = existing.filter(topic => !curatedIds.has(topic.id) && (
+    topic.priority || topic.edited || topic.status === "완료" ||
+    (!topic.generated && topic.id !== "stay-location" && !topic.id.startsWith("evidence-")) ||
+    localStorage.getItem("pickmom-trip-studio-performance/" + seriesId + "/" + topic.id) !== null
+  )).map(classifyLegacyFlight);
+  return [...curated.map(topic => {
+    const prior = existingById.get(topic.id);
+    return prior ? { ...prior, search: topic.search ?? prior.search } : topic;
+  }), ...preserved];
 }
 
 function appendMissingStudioTopics(trip: Trip, existing: Topic[], linkedGroup = false): Topic[] {
@@ -159,7 +185,9 @@ export default function IndependentTravelSeries() {
         if (!trip || !destination) return entry;
         const linkedGroup = Boolean(destination.parentId) || destinations.some(item => item.parentId === destination.id);
         const enriched = appendResearchTopics(entry.topics, evidenceTopics(trip, entry.signals ?? []));
-        const topics = appendMissingStudioTopics(trip, enriched, linkedGroup);
+        const topics = isPhuQuoc(destination.region)
+          ? refreshPhuQuocTopics(entry.id, entry.topics, entry.signals)
+          : appendMissingStudioTopics(trip, enriched.map(classifyLegacyFlight), linkedGroup);
         if (JSON.stringify(topics) === JSON.stringify(entry.topics)) return entry;
         changed = true;
         return { ...entry, topics };
@@ -248,7 +276,9 @@ export default function IndependentTravelSeries() {
       keyword: stay + " 키즈클럽 연령 보호자 동반", note: "프로그램 시간, 대상 연령, 보호자 동반과 사전 신청 여부를 확인하세요.",
     });
     const current = currentWorkspace.current;
-    const initialTopics = appendMissingStudioTopics(trip, mergeResearchTopics(topics, evidenceTopics(trip, [])), linkedGroup);
+    const initialTopics = isPhuQuoc(destination.region)
+      ? [...buildPhuQuocTopics(), ...topics.filter(topic => topic.id === "activity-golf" || topic.id === "activity-kids")]
+      : appendMissingStudioTopics(trip, mergeResearchTopics(topics, evidenceTopics(trip, [])), linkedGroup);
     const series: Series = { id: seriesId, title: destination.region + " 여행 글감", region: destination.region, destinationId: destination.id, trip, topics: initialTopics };
     if (!save({
       ...current, series: [series, ...current.series], activeId: seriesId,
@@ -362,7 +392,9 @@ export default function IndependentTravelSeries() {
           stage: travelStages[inferPreparationStage(topic.title, topic.keyword) ?? (topic.group === "reservation" ? 3 : 6)],
         }];
       }) : [];
-      const topics = appendMissingStudioTopics(trip, appendResearchTopics(target.topics, [...researched, ...webTopics]), linkedGroup);
+      const topics = isPhuQuoc(destination.region)
+        ? refreshPhuQuocTopics(target.id, target.topics, signals)
+        : appendMissingStudioTopics(trip, appendResearchTopics(target.topics, [...researched, ...webTopics]), linkedGroup);
       const saved = save({ ...current, series: current.series.map(item => item.id === id ? { ...item, signals, sources: sources.length ? sources : item.sources, topics } : item) });
       const matched = topics.filter(topic => topic.search).length;
       updateStatus(saved ? (matched ? `검색 제안과 일치하는 글감 ${matched}편을 표시했어요. 월간 검색량은 네이버에서 수치를 받은 경우에만 표시합니다.` :

@@ -79,9 +79,9 @@ export function buildTravelDecisionTopics(trip: Trip) {
     ["fixed-cost", "정보형", "일정과 예산", `${region} 여행 예산에서 현지 결제를 따로 빼두는 법`, `${region} 여행 현지결제 예산`, "숙박·이동·체험의 선결제와 도착 후 결제를 표로 나눠 환율과 카드 수수료를 확인하세요."],
     ["last-day", "정보형", "일정과 예산", `${region} 귀국일 체크아웃과 공항 이동 사이 빈 시간 쓰는 법`, `${region} 귀국날 체크아웃 반나절 일정`, "짐 보관과 이동 마감 시간으로 활동에 쓸 수 있는 시간을 계산하세요."],
     ["night-arrival", "비교형", "일정과 예산", `${region} 늦게 도착할 때 첫날 공항 근처와 최종 숙소 중 어디가 편할까`, `${region} 밤 도착 공항 근처 숙소 비교`, "숙박료 외에 자정 이후 교통편과 다음 날 짐 이동 부담을 확인하세요."],
-    ["arrival-window", "예약형", "항공권", `${region} 첫 비행편을 예약하기 전 숙소 체크인에 맞는 도착 시간`, `${region} 항공권 도착 시간 체크인`, "도착 예정 시각에 입국 심사와 수하물 찾는 시간, 숙소 이동을 더해 비교하세요."],
-    ["baggage-rule", "예약형", "항공권", `${region} 항공권을 고를 때 ${people} 수하물과 좌석 추가 요금 확인`, `${region} 항공권 가족 수하물 좌석 추가 요금`, "항공사별 실제 운임과 성인·아동 수하물, 좌석 선택 비용을 같은 조건에서 비교하세요."],
-    ["flight-type", "비교형", "항공권", `${region} 직항이 있을 때 경유편과 총 이동시간 비교`, `${region} 직항 경유 환승 시간 비교`, "해당 날짜에 실제 운항하는 노선만 놓고 대기와 짐 재수속 여부를 비교하세요."],
+    ["arrival-window", "정보형", "항공권", `${region} 첫 비행편을 예약하기 전 숙소 체크인에 맞는 도착 시간`, `${region} 항공권 도착 시간 체크인`, "도착 예정 시각에 입국 심사와 수하물 찾는 시간, 숙소 이동을 더해 비교하세요."],
+    ["baggage-rule", "정보형", "항공권", `${region} 항공권을 고를 때 ${people} 수하물과 좌석 추가 요금 확인`, `${region} 항공권 가족 수하물 좌석 추가 요금`, "항공사별 실제 운임과 성인·아동 수하물, 좌석 선택 비용을 같은 조건에서 비교하세요."],
+    ["flight-type", "정보형", "항공권", `${region} 직항이 있을 때 경유편과 총 이동시간 비교`, `${region} 직항 경유 환승 시간 비교`, "해당 날짜에 실제 운항하는 노선만 놓고 대기와 짐 재수속 여부를 비교하세요."],
     ["ticket-proof", "정보형", "항공권", `${region} 가족 항공권 결제 전에 여권 이름과 생년월일 대조하기`, `${region} 항공권 영문 이름 가족 예약 확인`, "여권 표기, 아동 생년월일과 이용 항공사의 정보 변경 조건을 확인하세요."],
     ["breakfast", "예약형", "숙소 예약", `${stay} 조식 포함 요금제를 예약할 때 식사 인원 확인`, `${stay} 조식 포함 인원 아동 요금`, "조식을 누구까지 포함하는지와 아동 추가 결제 조건을 해당 요금제에서 확인하세요."],
     ["cancellation", "예약형", "숙소 예약", `${stay} 무료 취소 마감과 결제 통화 확인 후 예약하기`, `${stay} 무료 취소 마감 결제 통화`, "숙소 현지 시간의 마감, 환불 수단과 실제 결제 통화를 확인하세요."],
@@ -168,12 +168,16 @@ export function buildTravelPlan(trip: Trip, mix: Mix, excludedIds: ReadonlySet<s
   add("예약형", 5, region + " 출국 전 이심과 데이터 예약 체크", "단말 호환성, 이용 시작 시점과 사용 기간 확인");
 
   const selected: Mix = { 예약형: 0, 정보형: 0, 비교형: 0 };
-  return pool.filter((item) => {
-    if (excludedIds.has("plan-" + item.kind + "-" + item.priority) || selected[item.kind] >= mix[item.kind]) return false;
-    selected[item.kind] += 1;
+  const editorialKind = (item: Seed): Kind => item.step === 1 ? "정보형" : item.kind;
+  const ordered = [...pool].sort((a, b) => Number(a.kind === "정보형" && a.step === 4) - Number(b.kind === "정보형" && b.step === 4));
+  return ordered.filter((item) => {
+    const kind = editorialKind(item);
+    if (excludedIds.has("plan-" + item.kind + "-" + item.priority) || selected[kind] >= mix[kind]) return false;
+    selected[kind] += 1;
     return true;
   })
     .sort((a, b) => a.step - b.step || a.priority - b.priority)
-    .map((item): PlannedTopic => ({ id: "plan-" + item.kind + "-" + item.priority, title: item.title, kind: item.kind,
+    .map((item): PlannedTopic => ({ id: "plan-" + item.kind + "-" + item.priority, title: item.title,
+      kind: editorialKind(item),
       stage: stages[item.step], status: "예정", note: item.note, generated: true }));
 }

@@ -8,14 +8,15 @@ import { buildEvidenceTopics, inferPreparationStage, topicIntent } from "../src/
 import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "../src/app/travel-series/hawaii-topic-plan.ts";
 import { editorialTargets, selectEditorialBatch } from "../src/app/travel-series/editorial-batch.ts";
 
-test("the local planning pool can fill thirty distinct questions across seven stages", () => {
+test("the fallback pool keeps generic flight questions informational when product candidates are limited", () => {
   const trip = { region: "푸꾸옥", hotel: "", details: "아이와 키즈 프로그램", season: "", travelers: ["아이랑"] };
   const candidates = buildTravelDecisionTopics(trip).map(topic => ({
     ...topic, stage: travelStages.indexOf(topic.stage), owner: { id: trip.region },
   }));
   const plan = selectEditorialBatch(candidates, { 예약형: 3, 정보형: 3, 비교형: 2 });
-  assert.deepEqual(plan.picked, { 예약형: 11, 정보형: 11, 비교형: 8 });
-  assert.equal(new Set(plan.topics.map(topic => topic.title)).size, 30);
+  assert.deepEqual(plan.picked, { 예약형: 10, 정보형: 11, 비교형: 8 });
+  assert.equal(new Set(plan.topics.map(topic => topic.title)).size, plan.topics.length);
+  assert.ok(candidates.filter(topic => topic.stage === 2).every(topic => topic.kind === "정보형"));
   assert.deepEqual([...new Set(plan.topics.map(topic => topic.stage))], [0, 1, 2, 3, 4, 5, 6]);
 });
 
