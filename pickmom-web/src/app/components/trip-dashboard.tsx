@@ -9,7 +9,7 @@ import { companions, partyCountLabel, partyName, type Trip, type Companion, type
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
-type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; intent: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
+type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ProjectTopic = DashboardTopic & { owner: TripDestination };
 type Props = {
   topicsFor: (destination: TripDestination) => DashboardTopic[];
@@ -130,6 +130,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
       {topic.search.provider === "naver" && (topic.search.pc !== undefined || topic.search.mobile !== undefined) &&
         <span className="block">월간 검색 · PC {topic.search.pc ?? "미확인"} / 모바일 {topic.search.mobile ?? "미확인"}</span>}
     </p> : topic.keyword && topic.keyword !== topic.title ? <p className="mt-1 text-xs text-slate-600">기획 키워드 · {topic.keyword}</p> : null}
+    {topic.reviewFocus && <p className="mt-1 text-xs leading-5 text-slate-600"><span className="font-medium text-slate-800">확인할 점</span> · {topic.reviewFocus}</p>}
     {!!topic.evidence?.length && <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
       {topic.evidence.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="text-xs text-blue-800 underline">{source.title}</a>)}
     </div>}

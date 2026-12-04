@@ -12,7 +12,7 @@ import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
 import { buildPartyRoomTopics, buildTravelDecisionTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
 import { editorialTargets, selectEditorialBatch } from "./editorial-batch";
-type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
+type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ResearchSource = { url: string; title: string };
 type Series = { id: string; title: string; region: string; topics: Topic[]; trip?: Trip; destinationId?: string; sources?: ResearchSource[]; signals?: SearchSignal[] };
 type Workspace = { series: Series[]; activeId: string; removedSeed?: boolean; activityNotes?: Record<string, string> };
@@ -73,7 +73,13 @@ function refreshPhuQuocTopics(seriesId: string, existing: Topic[], signals: Sear
   )).map(classifyLegacyFlight);
   return [...curated.map(topic => {
     const prior = existingById.get(topic.id);
-    return prior ? { ...prior, search: topic.search ?? prior.search } : topic;
+    if (!prior) return topic;
+    const search = topicKey(prior.search?.keyword ?? "") === topicKey(topic.keyword) ? prior.search : undefined;
+    if (prior.edited || prior.priority || prior.status === "완료") {
+      return { ...prior, reviewFocus: prior.title === topic.title ? topic.reviewFocus : undefined,
+        search: prior.title === topic.title ? topic.search ?? search : prior.search };
+    }
+    return { ...topic, search: topic.search ?? search };
   }), ...preserved];
 }
 
@@ -490,7 +496,7 @@ export default function IndependentTravelSeries() {
   if (studio) return <main className="min-h-screen bg-[#f1f6fc] px-4 py-6 text-slate-900 sm:px-7 sm:py-10">
     <TripDashboard
       topicsFor={item => linked(item).flatMap(series => series.topics.map(topic => ({
-        id: series.id + "/" + topic.id, title: topic.title, kind: topic.kind, intent: topic.note, keyword: topic.keyword ?? hawaiiPlanningKeyword(topic.id), search: topic.search, evidence: topic.evidence,
+        id: series.id + "/" + topic.id, title: topic.title, kind: topic.kind, intent: topic.note, reviewFocus: topic.reviewFocus, keyword: topic.keyword ?? hawaiiPlanningKeyword(topic.id), search: topic.search, evidence: topic.evidence,
         stage: stageIndex(topic), status: topic.status === "완료" ? "발행 완료" : topic.priority ? "작성 예정" : "아이디어",
       })))}
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
