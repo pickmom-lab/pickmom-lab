@@ -2,11 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import TravelResearch from "./travel-research";
+import { emptyTravelEvidence, reservationStructures, travelDraftIssues, travelEvidenceIssues, travelPromptVersion, travelWritingPrompt, type TravelContext, type TravelEvidence } from "./travel-writing";
+
 type Category = "맛집·카페" | "여행·체험" | "교육 정보" | "리빙·제품" | "생활·정책" | "부동산·주거";
 type Purpose = "정보" | "실사용 후기" | "비교" | "문제 해결";
 type Photo = { id: string; src: string; caption: string };
 type Props = {
   initialKeyword?: string;
+  initialTravel?: TravelContext;
   initialCategory?: Category;
   initialNotes?: string;
   initialPhotos?: string[];
@@ -42,7 +46,17 @@ const compressPhoto = (file: File) => new Promise<string>((resolve) => {
   };
   reader.readAsDataURL(file);
 });
-export default function WritingStudio({ initialKeyword = "", initialCategory, initialNotes = "", initialPhotos, initialData, onSave }: Props) {
+export default function WritingStudio({ initialKeyword = "", initialCategory, initialNotes = "", initialTravel, initialPhotos, initialData, onSave }: Props) {
+  const [travel, setTravel] = useState(initialTravel);
+  const [evidence, setEvidence] = useState<TravelEvidence>(emptyTravelEvidence);
+  const [travelTitles, setTravelTitles] = useState<string[]>([]);
+  const [editorNotes, setEditorNotes] = useState("");
+  const [reviewed, setReviewed] = useState(false);
+  const issues = travel ? travelEvidenceIssues(travel, evidence) : [];
+  const updateEvidence = (value: Partial<TravelEvidence>) => {
+    setEvidence((old) => ({ ...old, ...value }));
+    setReviewed(false);
+  };
   const [keyword, setKeyword] = useState(initialKeyword);
   const [category, setCategory] = useState<Category>(initialCategory || detect(initialKeyword));
   const [purpose, setPurpose] = useState<Purpose>(/맛집|카페|여행|체험/.test(initialKeyword) ? "실사용 후기" : "정보");
@@ -50,6 +64,7 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
   const [notes, setNotes] = useState("");
   const [title, setTitle] = useState(initialKeyword);
   const [draft, setDraft] = useState("");
+  const approvalIssues = travel ? [...issues, ...travelDraftIssues(title, draft, evidence)] : [];
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [tips, setTips] = useState("");
   const [showTips, setShowTips] = useState(false);
@@ -72,6 +87,11 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
       setPurpose(d.purpose === "직접 경험·방문 후기" ? "실사용 후기" : d.purpose === "비교·분석" ? "비교" : d.purpose === "문제 해결·노하우" ? "문제 해결" : "정보");
       setDate(d.date || today());
       setNotes(d.notes || Object.values(d.values || {}).filter(Boolean).join("\n"));
+      setTravel(d.travel?.context);
+      setEvidence({ ...emptyTravelEvidence, ...d.travel?.evidence });
+      setTravelTitles(d.travel?.titles || []);
+      setEditorNotes(d.travel?.editorNotes || "");
+      setReviewed(false);
       setDraft(typeof d.draft === "string" ? d.draft : "");
       setTips(d.tips || "");
       const savedPhotoSources = initialPhotos || [];
@@ -109,7 +129,13 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
     return next;
   });
   const save = (status: "원고 작성" | "발행 준비") => {
-    const data = { keyword, title, category, purpose, date, notes, tips, photoMeta: photos.map(({ id, caption }) => ({ id, caption })), draft };
+    if (travel && status === "발행 준비" && (!reviewed || approvalIssues.length)) return;
+    const travelData = travel ? {
+      context: travel, evidence, titles: travelTitles, editorNotes, promptVersion: travelPromptVersion,
+      templateVersion: travelPromptVersion, ctaVariant: travel.group === "reservation" ? evidence.structure : travel.group,
+      approvedOn: status === "발행 준비" ? today() : null,
+    } : undefined;
+    const data = { travel: travelData, keyword, title, category, purpose, date, notes, tips, photoMeta: photos.map(({ id, caption }) => ({ id, caption })), draft };
     onSave({ title: title || keyword, keyword, category, purpose, date, draft, photos: photos.map(p => p.src), formData: JSON.stringify(data), status });
   };
   const buildChatGPTPrompt = () => [
@@ -123,10 +149,11 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
     `사용자가 제공한 경험·자료:\n${notes.trim()}`,
     tips.trim() ? `추가 요청:\n${tips.trim()}` : "",
     `사진 설명(실제 이미지 분석 아님):\n${photos.map((p,i)=>`사진 ${i+1}: ${p.caption.trim() || "설명 없음"}`).join("\n") || "첨부 사진 없음"}`,
+    travel ? travelWritingPrompt(travel, evidence) : "",
     "출력 형식: 제목 후보 3개, 최종 제목, 본문을 구분해 주세요. 근거가 없는 정보는 추측하지 마세요."
   ].filter(Boolean).join("\n\n");
   const sendToChatGPT = async () => {
-    if (!keyword.trim() || !notes.trim()) { setExternalStatus("핵심 키워드와 경험·자료를 먼저 입력해 주세요."); return; }
+    if (!keyword.trim() || (!travel && !notes.trim())) { setExternalStatus("핵심 키워드와 경험·자료를 먼저 입력해 주세요."); return; }
     const prompt = buildChatGPTPrompt();
     // ChatGPT's q parameter pre-fills the composer; the user reviews and sends it there.
     const chatUrl = `https://chatgpt.com/?q=${encodeURIComponent(prompt)}`;
@@ -165,7 +192,7 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
     } finally { setGenerating(false); }
   };
   const generateDraft = async () => {
-    if (!keyword.trim() || !notes.trim()) {
+    if (!keyword.trim() || (!travel && !notes.trim()) || issues.length) {
       setGenerationError("핵심 키워드와 경험·자료를 먼저 입력해 주세요.");
       return;
     }
@@ -181,11 +208,15 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
           purpose,
           notes: notes.trim(),
           tips: tips.trim(),
+          travelPrompt: travel ? travelWritingPrompt(travel, evidence) : undefined,
           photoCaptions: photos.map((photo, index) => ({ number: index + 1, caption: photo.caption.trim() })),
         }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "원고 생성에 실패했습니다.");
+      setTravelTitles(Array.isArray(result.titles) ? result.titles : []);
+      setEditorNotes(typeof result.editorNotes === "string" ? result.editorNotes : "");
+      setReviewed(false);
       setTitle(result.title || keyword);
       setDraft(result.body || "");
       setStep(3);
@@ -209,20 +240,58 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
     </div>}
     {step===2 && <div className="space-y-4 rounded-2xl border bg-white p-5 md:p-6">
       <div><h3 className="font-semibold">경험과 알고 있는 내용을 편하게 적어주세요.</h3><p className="mt-1 text-xs leading-5 text-[#918995]">항목별로 나눠 입력할 필요 없습니다. 방문 과정, 좋았던 점, 아쉬운 점, 가격, 주소, 주차 등 기억나는 내용을 한 번에 적으면 AI가 글의 유형에 맞춰 정리하도록 설계합니다.</p></div>
-      <textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={9} placeholder="예: 어디를 방문했는지, 왜 선택했는지, 실제로 어땠는지, 독자에게 알려주고 싶은 점을 자유롭게 적어주세요." className="w-full rounded-xl border p-4 text-sm leading-7"/>
+      {travel && <details open className="space-y-3 rounded-xl border p-4">
+        <summary className="cursor-pointer font-semibold">여행 자료와 예약 조건</summary>
+        <p className="whitespace-pre-line text-xs leading-5">{travel.brief}</p>
+        <div className="flex flex-wrap gap-3 text-xs">
+          <a className="underline" href={"https://search.naver.com/search.naver?query=" + encodeURIComponent(keyword)} target="_blank" rel="noreferrer">네이버 검색 의도 확인</a>
+          <a className="underline" href={"https://www.google.com/search?q=" + encodeURIComponent(keyword + " 공식 안내 예약 조건")} target="_blank" rel="noreferrer">공식·예약 자료 찾기</a>
+        </div>
+        <TravelResearch key={keyword} query={`글 주제: ${keyword}\n${travel.group}\n${evidence.otaFacts ? "예약 상품 조회 조건: " + evidence.otaFacts : ""}`} label="공식·예약 사이트 웹 조사"/>
+        {([
+          ["officialUrl", "공식 출처 URL"], ["officialFacts", "공식 명칭과 정원·정책"],
+          ["otaUrl", "예약 사이트 URL"], ["otaFacts", "상품명과 조회 조건·가격·정책"],
+          ["checkedOn", "출처 확인일"], ["mapping", "공식 객실과 예약 상품의 대응 근거 (확인한 경우)"],
+          ["payment", "과거 실결제 증빙 요약 (날짜·인원·금액·통화·포함 항목)"], ["affiliateUrl", "제휴 URL (선택)"],
+          ["placement", "제휴 링크 배치"],
+        ] as const).map(([field, label]) => <label key={field} className="block text-xs">
+          {label}
+          {field === "officialFacts" || field === "otaFacts" || field === "payment"
+            ? <textarea className="mt-1 block w-full rounded-lg border p-2" rows={2} value={evidence[field]} onChange={(event) => updateEvidence({ [field]: event.target.value })}/>
+            : <input className="mt-1 block w-full rounded-lg border p-2" type={field === "checkedOn" ? "date" : "text"} value={evidence[field]} onChange={(event) => updateEvidence({ [field]: event.target.value })}/>}
+        </label>)}
+        {travel.group === "reservation" && <label className="block text-xs">예약 글 구조
+          <select className="ml-2 rounded-lg border p-2" value={evidence.structure} onChange={(event) => updateEvidence({ structure: event.target.value as TravelEvidence["structure"] })}>
+            {Object.entries(reservationStructures).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>}
+        {issues.map((issue) => <p key={issue} className="text-xs text-rose-700">{issue}</p>)}
+      </details>}
+      <textarea aria-label={travel ? "직접 경험 메모" : "경험과 자료"} value={notes} onChange={e=>{setNotes(e.target.value);setReviewed(false);}} rows={9} placeholder="예: 어디를 방문했는지, 왜 선택했는지, 실제로 어땠는지, 독자에게 알려주고 싶은 점을 자유롭게 적어주세요." className="w-full rounded-xl border p-4 text-sm leading-7"/>
       <div className="rounded-xl border border-dashed p-4"><h4 className="text-sm font-semibold">사진 첨부 (최대 12장)</h4><input type="file" accept="image/*" multiple disabled={busy||photos.length>=12} onChange={e=>{void addPhotos(e.target.files);e.currentTarget.value="";}} className="mt-3 w-full text-xs"/>{photos.map((p,i)=><div key={p.id} className="mt-3 flex items-center gap-3 border-t pt-3"><img src={p.src} alt="" className="h-16 w-16 rounded-lg object-cover"/><div className="min-w-0 flex-1"><input value={p.caption} onChange={e=>setPhotos(old=>old.map((x,j)=>j===i?{...x,caption:e.target.value}:x))} placeholder="선택: 사진 설명" className="w-full rounded border p-2 text-xs"/><div className="mt-2 flex gap-3 text-xs"><button onClick={()=>movePhoto(i,-1)} disabled={!i}>위로</button><button onClick={()=>movePhoto(i,1)} disabled={i===photos.length-1}>아래로</button><button onClick={()=>setPhotos(old=>old.filter((_,j)=>j!==i))} className="text-rose-700">삭제</button></div></div></div>)}</div>
       <button onClick={()=>setShowTips(v=>!v)} className="text-xs font-semibold text-[#665174]">{showTips?"▾":"▸"} 이번 글 작성 팁 (선택)</button>{showTips&&<textarea value={tips} onChange={e=>setTips(e.target.value)} rows={3} placeholder="이번 글에만 적용할 요청사항" className="w-full rounded-xl border p-3 text-sm"/>}
-      <div className="flex flex-wrap gap-2"><button onClick={()=>setStep(1)} disabled={generating} className="rounded-xl border px-4 py-3 text-sm disabled:opacity-50">← 이전</button><button onClick={()=>void sendToChatGPT()} disabled={generating || !keyword.trim() || !notes.trim()} className="rounded-xl border border-[#665174] px-4 py-3 text-sm font-semibold text-[#665174] disabled:opacity-50">ChatGPT로 보내기</button><button onClick={()=>void generateWithGemini()} disabled={generating || !keyword.trim() || !notes.trim()} className="rounded-xl border border-[#4285F4] px-4 py-3 text-sm font-semibold text-[#3367D6] disabled:opacity-50">Gemini로 작성</button><button onClick={()=>void generateDraft()} disabled={generating || !keyword.trim() || !notes.trim()} className="rounded-xl bg-[#665174] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{generating ? "AI가 원고를 작성하고 있어요..." : "OpenAI API로 작성"}</button></div>{externalStatus && <p role="status" className="rounded-lg bg-[#F5F1F6] p-3 text-xs leading-5 text-[#665174]">{externalStatus}</p>}{externalPrompt && <textarea readOnly value={externalPrompt} rows={8} className="w-full rounded-xl border p-3 text-xs leading-5" onFocus={e=>e.currentTarget.select()}/>}
+      <div className="flex flex-wrap gap-2"><button onClick={()=>setStep(1)} disabled={generating} className="rounded-xl border px-4 py-3 text-sm disabled:opacity-50">← 이전</button><button onClick={()=>void sendToChatGPT()} disabled={generating || !keyword.trim() || (!travel && !notes.trim())} className="rounded-xl border border-[#665174] px-4 py-3 text-sm font-semibold text-[#665174] disabled:opacity-50">ChatGPT로 보내기</button>{!travel && <button onClick={()=>void generateWithGemini()} disabled={generating || !keyword.trim() || !notes.trim()} className="rounded-xl border border-[#4285F4] px-4 py-3 text-sm font-semibold text-[#3367D6] disabled:opacity-50">Gemini로 작성</button>}<button onClick={()=>void generateDraft()} disabled={generating || !keyword.trim() || (travel ? issues.length > 0 : !notes.trim())} className="rounded-xl bg-[#665174] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{generating ? "AI가 원고를 작성하고 있어요..." : "OpenAI API로 작성"}</button></div>{externalStatus && <p role="status" className="rounded-lg bg-[#F5F1F6] p-3 text-xs leading-5 text-[#665174]">{externalStatus}</p>}{externalPrompt && <textarea readOnly value={externalPrompt} rows={8} className="w-full rounded-xl border p-3 text-xs leading-5" onFocus={e=>e.currentTarget.select()}/>}
       {generationError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs leading-5 text-rose-700">{generationError}</p>}
-      <p className="text-[10px] leading-5 text-[#A49AA9]">입력한 경험과 자료를 바탕으로 AI 초안을 생성합니다. 사진 자체를 분석하는 기능과 외부 자료의 실시간 사실 확인은 아직 포함되지 않습니다. 가격·주소·운영시간 등은 발행 전에 공식 출처로 확인해 주세요.</p>
+      <p className="text-[10px] leading-5 text-[#A49AA9]">입력한 경험과 자료를 바탕으로 AI 초안을 생성합니다. 사진 설명을 원고에 반영합니다. 가격·주소·운영시간 등은 발행 전에 출처에서 직접 확인해 주세요.</p>
     </div>}
     {step===3 && <div className="rounded-2xl border bg-white p-5 md:p-6">
       <div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">통합 원고 편집기</h3><p className="mt-1 text-xs text-[#918995]">AI가 생성한 초안을 제목과 본문 한 화면에서 직접 수정합니다.</p></div><button onClick={()=>setStep(2)} className="text-xs text-[#665174]">← 입력 수정</button></div>
-      <div className="mt-4"><p className="mb-1 text-xs font-semibold">제목 구성 예시</p><p className="mb-2 text-[10px] text-[#A49AA9]">키워드와 글 유형을 바탕으로 만든 문장 예시입니다. AI 조사·분석 결과는 아닙니다.</p><div className="space-y-2">{titleIdeas.map((x,i)=><button key={x} onClick={()=>setTitle(x)} className={`block w-full rounded-lg border p-3 text-left text-xs leading-5 ${title===x?"border-[#8D789C] bg-[#F7F3F9]":"border-[#ECE8EA]"}`}>{i+1}. {x}</button>)}</div><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="직접 제목 입력" className="mt-3 w-full rounded-xl border p-3 text-sm"/></div>
-      <label className="mt-4 block text-xs font-semibold">본문<textarea value={draft} onChange={e=>setDraft(e.target.value)} rows={20} placeholder="AI가 생성한 초안을 검토하고, 사실관계와 표현을 직접 수정하세요." className="mt-2 w-full rounded-xl border p-4 text-sm leading-7 font-normal"/></label>
+      <div className="mt-4"><p className="mb-1 text-xs font-semibold">{travelTitles.length ? "제목 후보" : "제목 구성 예시"}</p>{!travelTitles.length && <p className="mb-2 text-[10px] text-[#A49AA9]">키워드와 글 유형을 바탕으로 만든 문장 예시입니다.</p>}<div className="space-y-2">{(travelTitles.length ? travelTitles : titleIdeas).map((x,i)=><button key={x} onClick={()=>{setTitle(x);setReviewed(false);}} className={`block w-full rounded-lg border p-3 text-left text-xs leading-5 ${title===x?"border-[#8D789C] bg-[#F7F3F9]":"border-[#ECE8EA]"}`}>{i+1}. {x}</button>)}</div><input value={title} onChange={e=>{setTitle(e.target.value);setReviewed(false);}} placeholder="직접 제목 입력" className="mt-3 w-full rounded-xl border p-3 text-sm"/></div>
+      <label className="mt-4 block text-xs font-semibold">본문<textarea value={draft} onChange={e=>{setDraft(e.target.value);setReviewed(false);}} rows={20} placeholder="AI가 생성한 초안을 검토하고, 사실관계와 표현을 직접 수정하세요." className="mt-2 w-full rounded-xl border p-4 text-sm leading-7 font-normal"/></label>
       <div className="mt-4 rounded-xl bg-[#F8F5F9] p-4"><p className="text-xs font-semibold text-[#665174]">발행 전 직접 확인할 항목</p><ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-5 text-[#817787]"><li>핵심 키워드와 검색 의도에 답하고 있는가</li><li>주소·가격·영업시간 등 변동 정보의 출처와 확인일을 표시했는가</li><li>실제 경험과 외부에서 확인한 사실을 구분했는가</li><li>연관 표현이 자연스럽고 반복이 과도하지 않은가</li><li>사진 설명과 문단 구성이 독자의 이해를 돕는가</li></ul></div>
+      {travel && <div className="mt-4 space-y-2 text-xs">
+        {editorNotes && <p className="whitespace-pre-wrap rounded-lg bg-[#F8F5F9] p-3">{editorNotes}</p>}
+        {approvalIssues.map((issue) => <p key={issue} className="text-rose-700">{issue}</p>)}
+        <label className="flex gap-2"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)}/>본문의 출처, 날짜, 가격과 객실 조건, 경험 표현, 링크 및 광고 표시를 확인했어요.</label>
+        <details className="rounded-lg border p-3">
+          <summary className="cursor-pointer">발행 성과 기록</summary>
+          {([["publishedUrl", "발행 URL"], ["clicks", "링크 클릭"], ["bookings", "예약"], ["revenue", "확정 수익과 통화"]] as const).map(([field, label]) => <label key={field} className="mt-2 block">
+            {label}<input className="ml-2 rounded border p-1" value={evidence[field]} onChange={(event) => updateEvidence({ [field]: event.target.value })}/>
+          </label>)}
+        </details>
+      </div>}
       <label className="mt-4 block text-xs text-[#817787]">발행 예정일<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="mt-2 w-full rounded-xl border p-3 text-sm"/></label>
-      <div className="mt-5 flex flex-wrap gap-2"><button onClick={()=>save("원고 작성")} className="rounded-xl border px-4 py-3 text-sm">임시 저장</button><button onClick={()=>save("발행 준비")} className="rounded-xl bg-[#665174] px-4 py-3 text-sm text-white">발행 준비 저장</button><button onClick={()=>navigator.clipboard?.writeText(draft)} className="rounded-xl border px-4 py-3 text-sm">본문 복사</button><a href="https://blog.naver.com/" target="_blank" rel="noreferrer" className="rounded-xl border px-4 py-3 text-sm">네이버 블로그 열기</a></div>
+      <div className="mt-5 flex flex-wrap gap-2"><button onClick={()=>save("원고 작성")} className="rounded-xl border px-4 py-3 text-sm">임시 저장</button><button onClick={()=>save("발행 준비")} disabled={Boolean(travel && (!reviewed || approvalIssues.length))} className="rounded-xl bg-[#665174] px-4 py-3 text-sm text-white disabled:opacity-40">발행 준비 저장</button><button onClick={()=>navigator.clipboard?.writeText(draft)} className="rounded-xl border px-4 py-3 text-sm">본문 복사</button><a href="https://blog.naver.com/" target="_blank" rel="noreferrer" className="rounded-xl border px-4 py-3 text-sm">네이버 블로그 열기</a></div>
     </div>}
   </section>;
 }

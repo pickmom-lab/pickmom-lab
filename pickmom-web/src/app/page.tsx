@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import CompetitorAnalysis from "./components/competitor-analysis";
 import PopularPostTemplates from "./components/popular-post-templates";
 import WritingStudio from "./components/writing-studio";
+import type { TravelContext } from "./components/travel-writing";
 import TravelSeriesStudio from "./components/travel-series-studio";
 
 type Category = "리빙·제품" | "맛집·카페" | "여행·체험" | "교육 정보" | "부동산·주거" | "생활·정책";
@@ -29,6 +30,7 @@ type DraftInput = {
   purpose: Purpose;
   notes: string;
   research: string;
+  travel?: TravelContext;
 };
 
 const categories: Category[] = ["맛집·카페", "여행·체험", "교육 정보", "리빙·제품", "생활·정책", "부동산·주거"];
@@ -178,10 +180,10 @@ export default function Home() {
     if (/지원금|정책|신청|정부|할인|혜택|노동절|공휴일/.test(text)) return "생활·정책";
     return "리빙·제품";
   };
-  const startWriting = (topic = "", keyword = "", category?: Category, purpose?: Purpose, researchBrief = "") => {
+  const startWriting = (topic = "", keyword = "", category?: Category, purpose?: Purpose, researchBrief = "", travel?: TravelContext) => {
     const detectedCategory = category || inferCategory(keyword || topic);
     const detectedPurpose = purpose || (detectedCategory === "맛집·카페" || detectedCategory === "여행·체험" ? "경험 리뷰" : "정보 제공");
-    setDraftInput({ topic, keyword, category: detectedCategory, purpose: detectedPurpose, notes: "", research: researchBrief });
+    setDraftInput({ topic, keyword, category: detectedCategory, purpose: detectedPurpose, notes: "", research: researchBrief, travel });
     setScheduleDate(dateKey(new Date()));
     setAngle("");
     setDraft("");
@@ -331,7 +333,14 @@ export default function Home() {
               </section>
             </>
           )}
-          {page === "travel" && <TravelSeriesStudio onSelectTopic={(topic) => startWriting(topic.title, topic.keyword, "여행·체험", topic.purpose as Purpose, topic.researchBrief)} />}
+          {page === "travel" && <TravelSeriesStudio onSelectTopic={(topic) => {
+            const savedPost = posts.find((post) => {
+              try { return JSON.parse(post.formData || "{}").travel?.context?.contentId === topic.travel.contentId; }
+              catch { return false; }
+            });
+            if (savedPost) editPost(savedPost);
+            else startWriting(topic.title, topic.keyword, "여행·체험", topic.purpose as Purpose, "", topic.travel);
+          }} />}
 
           {page === "keywords" && <section className="rounded-2xl border border-[#ECE8EA] bg-white p-4 sm:p-6"><div className="mb-5"><h2 className="font-semibold">키워드 연구소</h2><p className="mt-1 text-xs leading-5 text-[#918995]">기존 키워드 분석 화면을 유지합니다. 검색 API 연결이나 인증 설정은 이번 화면 개편에서 변경하지 않습니다.</p></div><CompetitorAnalysis initialKeyword={directKeyword} onSelectKeyword={(keyword) => startWriting(keyword, keyword)} /></section>}
 
@@ -343,6 +352,7 @@ export default function Home() {
               initialKeyword={draftInput.keyword}
               initialCategory={draftInput.category}
               initialNotes={draftInput.research}
+              initialTravel={draftInput.travel}
               initialPhotos={editingId ? posts.find((post) => post.id === editingId)?.photos : undefined}
               initialData={editingId ? (posts.find((post) => post.id === editingId)?.formData || JSON.stringify(posts.find((post) => post.id === editingId) || {})) : undefined}
               onSave={(value) => {

@@ -6,7 +6,10 @@ type TravelMode = "자유여행" | "에어텔" | "패키지" | "아직 미정";
 type TopicStatus = "아이디어" | "작성 예정" | "작성 시작" | "발행 완료" | "제외";
 type TopicKind = "검색 유입형" | "비교·구매형" | "할인·특가형" | "경험·정보형";
 
-type TopicGroup = "information" | "comparison" | "reservation";
+import TravelResearch from "./travel-research";
+import type { TravelContext } from "./travel-writing";
+
+type TopicGroup = TravelContext["group"];
 type TopicSeed = Omit<TravelTopic, "id" | "status">;
 
 type TravelTopic = {
@@ -36,7 +39,7 @@ type TravelSeries = {
 };
 
 type Props = {
-  onSelectTopic: (topic: { title: string; keyword: string; purpose: string; researchBrief: string }) => void;
+  onSelectTopic: (topic: { title: string; keyword: string; purpose: string; researchBrief: string; travel: TravelContext }) => void;
 };
 
 const STORAGE_KEY = "pickmom-travel-series-v1";
@@ -233,7 +236,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   });
 
   const selectForWriting = (topic: TravelTopic) => {
-    updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: "작성 시작" } : item) }));
+    updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: item.status === "발행 완료" ? item.status : "작성 시작" } : item) }));
     const isPreVisit = activeSeries?.travelMode === "아직 미정";
     const group = getTopicGroup(topic);
     const purpose = group === "comparison" || (isPreVisit && group === "reservation") ? "비교·분석"
@@ -254,7 +257,12 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
       "가격·할인·재고·예약 가능 여부는 확인 날짜와 판매처를 표시하세요. 최저가를 입증하지 못하면 최저가라고 표현하지 마세요.",
       "검색량이 확인되지 않았다면 수치를 만들지 마세요. 네이버 블로그 검색 문서 수는 월간 검색량이 아니므로 검색량으로 표기하지 마세요.",
     ].filter(Boolean).join("\n");
-    onSelectTopic({ title: topic.title, keyword: topic.keyword, purpose, researchBrief });
+    if (!activeSeries) return;
+    const related = activeSeries.topics.filter((item) => item.id !== topic.id && item.status !== "제외" && getTopicGroup(item) !== group).slice(0, 4);
+    onSelectTopic({
+      title: topic.title, keyword: topic.keyword, purpose, researchBrief,
+      travel: { contentId: activeSeries.id + "/" + topic.id, group, brief: researchBrief, related: related.map(({ id, title }) => ({ id, title })) },
+    });
   };
 
   const visibleTopics = activeSeries?.topics.filter((topic) => topic.status !== "제외") || [];
@@ -281,6 +289,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
           {travelMode !== "아직 미정" && hasGolfNotes(notes) && <label className="flex items-center gap-2"><input type="checkbox" checked={playedGolf} onChange={(event) => setPlayedGolf(event.target.checked)} className="accent-[#665174]"/>직접 라운딩했어요</label>}
         </div>
         <label className="block text-xs text-[#817787]">직접 경험 및 추가 소재<textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} placeholder="예: 나트랑에서 라운딩한 골프장, 리조트 조식 경험, 아이와 가보고 싶은 곳" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm leading-6 text-[#29252D]"/></label>
+        {destination.trim() && <TravelResearch key={destination} query={`지역별 네이버 검색 의도와 여행 연재 주제 조사: ${destination} ${season} ${lodgingName}`} label="지역 검색 의도와 키워드 조사"/>}
         <button type="button" onClick={generateSeries} disabled={!destination.trim()} className="w-full rounded-xl bg-[#665174] px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#C9C1CE]">여행 시리즈 제목 만들기 →</button>
       </div>
 
