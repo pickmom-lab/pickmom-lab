@@ -100,7 +100,9 @@ ${keyword}를 알아보는 분들에게 도움이 되도록 핵심 내용을 정
 export default function Home() {
   const [page, setPage] = useState<"home" | "keywords" | "templates" | "writing" | "calendar" | "travel" | "travel-publication">("home");
   const [posts, setPosts] = useState<Post[]>([]);
-  const [returnToTravelPublication, setReturnToTravelPublication] = useState(false);
+  const [ideaTab, setIdeaTab] = useState<"travel" | "products">("travel");
+  const productPosts = posts.filter((post) => post.category === "리빙·제품");
+  const [returnToIdeaManagement, setReturnToIdeaManagement] = useState(false);
   const travelPosts = useMemo(() => {
     const byContentId = new Map<string, Post>();
     for (const post of posts) {
@@ -194,7 +196,7 @@ export default function Home() {
   const startWriting = (topic = "", keyword = "", category?: Category, purpose?: Purpose, researchBrief = "", travel?: TravelContext) => {
     const detectedCategory = category || inferCategory(keyword || topic);
     const detectedPurpose = purpose || (detectedCategory === "맛집·카페" || detectedCategory === "여행·체험" ? "경험 리뷰" : "정보 제공");
-    setReturnToTravelPublication(false);
+    setReturnToIdeaManagement(false);
     setDraftInput({ topic, keyword, category: detectedCategory, purpose: detectedPurpose, notes: "", research: researchBrief, travel });
     setScheduleDate(dateKey(new Date()));
     setAngle("");
@@ -214,7 +216,7 @@ export default function Home() {
     setPage("calendar");
   };
   const editPost = (post: Post, travel?: TravelContext) => {
-    setReturnToTravelPublication(false);
+    setReturnToIdeaManagement(false);
     setEditingId(post.id);
     setDraftInput({ topic: post.title, keyword: post.keyword, category: post.category, purpose: post.purpose, notes: "", research: "", travel });
     setScheduleDate(post.date || dateKey(new Date()));
@@ -235,8 +237,8 @@ export default function Home() {
     { id: "writing" as const, label: "글쓰기", icon: "✎" },
     { id: "calendar" as const, label: "캘린더", icon: "▦" },
     { id: "keywords" as const, label: "트렌드", icon: "⌕" },
-    { id: "travel" as const, label: "여행", icon: "✈" },
-    { id: "travel-publication" as const, label: "판매", icon: "☷" },
+    { id: "travel" as const, label: "여행 관리", icon: "✈" },
+    { id: "travel-publication" as const, label: "글감 관리", icon: "☷" },
     { id: "templates" as const, label: "인기글 분석·템플릿", icon: "▤" },
   ];
 
@@ -347,25 +349,57 @@ export default function Home() {
               </section>
             </>
           )}
-          {(page === "travel" || page === "travel-publication") && <TravelSeriesStudio
+          {page === "travel-publication" && <header className="mx-auto mb-4 max-w-5xl rounded-2xl border bg-white p-4">
+            <h2 className="text-xl font-semibold">글감 관리</h2>
+            <div role="group" aria-label="글감 종류" className="mt-3 flex gap-2">
+              <button type="button" aria-pressed={ideaTab === "travel"} onClick={() => setIdeaTab("travel")} className={`rounded-lg px-4 py-2 text-sm ${ideaTab === "travel" ? "bg-[#665174] font-semibold text-white" : "border text-[#665174]"}`}>여행</button>
+              <button type="button" aria-pressed={ideaTab === "products"} onClick={() => setIdeaTab("products")} className={`rounded-lg px-4 py-2 text-sm ${ideaTab === "products" ? "bg-[#665174] font-semibold text-white" : "border text-[#665174]"}`}>상품 판매</button>
+            </div>
+          </header>}
+
+          {(page === "travel" || page === "travel-publication") && <div hidden={page === "travel-publication" && ideaTab === "products"}><TravelSeriesStudio
             view={page === "travel" ? "planner" : "publication"}
-            onChangeView={(view) => navigate(view === "planner" ? "travel" : "travel-publication")}
+            onChangeView={(view) => {
+              if (view === "publication") setIdeaTab("travel");
+              navigate(view === "planner" ? "travel" : "travel-publication");
+            }}
             postsByTopic={travelPosts}
             onSelectTopic={(topic) => {
             const savedPost = travelPosts.get(topic.travel.contentId);
             if (savedPost) editPost(savedPost, topic.travel);
             else startWriting(topic.title, topic.keyword, "여행·체험", topic.purpose as Purpose, "", topic.travel);
-            setReturnToTravelPublication(true);
-          }} />}
+            setReturnToIdeaManagement(true);
+          }} /></div>}
+
+          {page === "travel-publication" && ideaTab === "products" && <section className="mx-auto max-w-5xl space-y-3 rounded-2xl border bg-white p-5" aria-label="상품 판매 글감">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold">상품 글감</h3>
+              <button type="button" onClick={() => {
+                startWriting("", "", "리빙·제품", "추천·판매");
+                setReturnToIdeaManagement(true);
+              }} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">상품 글 쓰기</button>
+            </div>
+            {!loaded ? <p role="status" className="text-sm text-[#665869]">저장된 글감을 불러오고 있어요.</p> : productPosts.length ? <ul className="divide-y">
+              {productPosts.map((post) => <li key={post.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <button type="button" className="min-w-0 text-left" onClick={() => { editPost(post); setReturnToIdeaManagement(true); }}>
+                  <span className="block break-words text-sm font-semibold">{post.title}</span>
+                  {post.keyword && post.keyword !== post.title && <span className="block text-xs text-[#665869]">키워드 · {post.keyword}</span>}
+                </button>
+                <select value={post.status} aria-label={post.title + " 진행 상태"} onChange={(event) => updatePost(post.id, { status: event.target.value as Status })} className="rounded-lg border bg-white px-2 py-2 text-xs">
+                  {statuses.map((status) => <option key={status}>{status}</option>)}
+                </select>
+              </li>)}
+            </ul> : <p className="text-sm text-[#665869]">저장된 리빙·제품 글감이 없어요.</p>}
+          </section>}
 
           {page === "keywords" && <section className="rounded-2xl border border-[#ECE8EA] bg-white p-4 sm:p-6"><div className="mb-5"><h2 className="font-semibold">키워드 연구소</h2><p className="mt-1 text-xs leading-5 text-[#918995]">기존 키워드 분석 화면을 유지합니다. 검색 API 연결이나 인증 설정은 이번 화면 개편에서 변경하지 않습니다.</p></div><CompetitorAnalysis initialKeyword={directKeyword} onSelectKeyword={(keyword) => startWriting(keyword, keyword)} /></section>}
 
           {page === "templates" && <PopularPostTemplates />}
 
           {page === "writing" && <>
-            {returnToTravelPublication && <button type="button" onClick={() => {
-              if (window.confirm("저장하지 않은 수정이 있다면 사라져요. 판매로 돌아갈까요?")) navigate("travel-publication");
-            }} className="mb-3 rounded-lg border px-3 py-2 text-xs font-semibold text-[#665174]">← 판매</button>}
+            {returnToIdeaManagement && <button type="button" onClick={() => {
+              if (window.confirm("저장하지 않은 수정이 있다면 사라져요. 글감 관리로 돌아갈까요?")) navigate("travel-publication");
+            }} className="mb-3 rounded-lg border px-3 py-2 text-xs font-semibold text-[#665174]">← 글감 관리</button>}
             <WritingStudio
               key={editingId ?? "new"}
               initialKeyword={draftInput.keyword}
@@ -384,7 +418,7 @@ export default function Home() {
                   category: value.category as Category,
                   purpose: value.purpose as Purpose,
                   date: value.date,
-                  status: returnToTravelPublication && previous?.status === "발행 완료" ? previous.status : value.status,
+                  status: returnToIdeaManagement && previous?.status === "발행 완료" ? previous.status : value.status,
                   url: value.url || previous?.url,
                   draft: value.draft,
                   photos: value.photos,
@@ -392,8 +426,8 @@ export default function Home() {
                 };
                 setPosts((old) => editingId ? old.map((post) => post.id === editingId ? saved : post) : [saved, ...old]);
                 setEditingId(null);
-                setPage(returnToTravelPublication ? "travel-publication" : "calendar");
-                setReturnToTravelPublication(false);
+                setPage(returnToIdeaManagement ? "travel-publication" : "calendar");
+                setReturnToIdeaManagement(false);
               }}
             />
           </>}

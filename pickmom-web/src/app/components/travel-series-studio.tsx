@@ -307,7 +307,7 @@ export default function TravelSeriesStudio({ onSelectTopic, view, onChangeView, 
   if (view === "publication") return <section className="mx-auto max-w-5xl space-y-5 pb-8">
     <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-5">
       <div>
-        <h2 className="text-xl font-semibold">판매</h2>
+        <h3 className="font-semibold">여행 글감</h3>
         <p className="mt-1 text-sm text-[#665869]">여행지별로 선택한 글을 순서대로 작성하고 발행 기록을 관리해요.</p>
       </div>
       <button type="button" onClick={() => onChangeView("planner")} className="rounded-lg border px-3 py-2 text-sm text-[#665174]">여행에서 글감 선택</button>
@@ -346,7 +346,7 @@ export default function TravelSeriesStudio({ onSelectTopic, view, onChangeView, 
   return <section className="mx-auto max-w-6xl space-y-5 pb-8">
     <div className="rounded-3xl bg-[#665174] p-6 text-white md:p-8">
       <p className="text-[10px] tracking-[.2em] text-[#DCCFE5]">PICKMOM LAB · TRAVEL CONTENT PLANNER</p>
-      <h2 className="mt-3 text-2xl font-semibold md:text-3xl">여행 시리즈 기획</h2>
+      <h2 className="mt-3 text-2xl font-semibold md:text-3xl">여행 관리</h2>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-[#E8DFEC]">여행 정보를 입력하면 블로그에 올릴 수 있는 제목으로 연재 주제를 구성해요. 직접 다녀오지 않은 여행지도 사전 조사형 콘텐츠로 기획할 수 있어요.</p>
     </div>
 
@@ -371,7 +371,7 @@ export default function TravelSeriesStudio({ onSelectTopic, view, onChangeView, 
         {!activeSeries ? <div className="rounded-2xl border border-dashed border-[#DED6E3] bg-white p-10 text-center"><p className="text-sm font-semibold text-[#665174]">아직 만든 여행 시리즈가 없어요.</p><p className="mt-2 text-xs text-[#918995]">왼쪽에 여행지를 입력하고 제목을 만들어 보세요.</p></div> : <>
           <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{activeSeries.destination} 콘텐츠 제목</h3><p className="mt-1 text-xs text-[#918995]">{activeSeries.season || "시기 미정"} · {describeCompanions(activeSeries.companions) || "동행 미선택"} · 이용 방식: {activeSeries.travelMode}</p></div><span className="rounded-full bg-[#F5F1F6] px-3 py-1 text-[10px] text-[#715B80]">{displayedTopics.length}개 주제</span></div>
-            <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => { setPublicationDestination(activeSeries.destination); onChangeView("publication"); }} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">판매 {selectedCount > 0 ? `(${selectedCount}) ` : ""}→</button><button onClick={() => void researchKeywords(activeSeries)} disabled={Boolean(researchingId)} className="rounded-lg border px-3 py-2 text-xs text-[#665174] disabled:opacity-50">관련 키워드 더 찾기</button></div>
+            <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => { setPublicationDestination(activeSeries.destination); onChangeView("publication"); }} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">글감 관리 {selectedCount > 0 ? `(${selectedCount}) ` : ""}→</button><button onClick={() => void researchKeywords(activeSeries)} disabled={Boolean(researchingId)} className="rounded-lg border px-3 py-2 text-xs text-[#665174] disabled:opacity-50">관련 키워드 더 찾기</button></div>
           </div>
           {researchingId === activeId && <p role="status" className="text-xs text-[#665174]">관련 검색어와 글감을 찾고 있어요.</p>}
           {researchStatus?.id === activeId && <p role="status" className="text-xs text-[#665174]">{researchStatus.message} 기본 추천 글감은 계속 사용할 수 있어요.</p>}
