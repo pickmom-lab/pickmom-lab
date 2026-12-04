@@ -100,6 +100,17 @@ ${keyword}를 알아보는 분들에게 도움이 되도록 핵심 내용을 정
 export default function Home() {
   const [page, setPage] = useState<"home" | "keywords" | "templates" | "writing" | "calendar" | "travel">("home");
   const [posts, setPosts] = useState<Post[]>([]);
+  const [returnToTravelQueue, setReturnToTravelQueue] = useState(false);
+  const travelPosts = useMemo(() => {
+    const byContentId = new Map<string, Post>();
+    for (const post of posts) {
+      try {
+        const id = JSON.parse(post.formData || "{}").travel?.context?.contentId;
+        if (typeof id === "string" && !byContentId.has(id)) byContentId.set(id, post);
+      } catch { /* Legacy posts may have incomplete form data. */ }
+    }
+    return byContentId;
+  }, [posts]);
   const [loaded, setLoaded] = useState(false);
   const [showIdeas, setShowIdeas] = useState(false);
   const [topicMode, setTopicMode] = useState<"direct" | "popular" | "category" | null>(null);
@@ -183,6 +194,7 @@ export default function Home() {
   const startWriting = (topic = "", keyword = "", category?: Category, purpose?: Purpose, researchBrief = "", travel?: TravelContext) => {
     const detectedCategory = category || inferCategory(keyword || topic);
     const detectedPurpose = purpose || (detectedCategory === "맛집·카페" || detectedCategory === "여행·체험" ? "경험 리뷰" : "정보 제공");
+    setReturnToTravelQueue(false);
     setDraftInput({ topic, keyword, category: detectedCategory, purpose: detectedPurpose, notes: "", research: researchBrief, travel });
     setScheduleDate(dateKey(new Date()));
     setAngle("");
@@ -202,6 +214,7 @@ export default function Home() {
     setPage("calendar");
   };
   const editPost = (post: Post, travel?: TravelContext) => {
+    setReturnToTravelQueue(false);
     setEditingId(post.id);
     setDraftInput({ topic: post.title, keyword: post.keyword, category: post.category, purpose: post.purpose, notes: "", research: "", travel });
     setScheduleDate(post.date || dateKey(new Date()));
@@ -333,13 +346,11 @@ export default function Home() {
               </section>
             </>
           )}
-          {page === "travel" && <TravelSeriesStudio onSelectTopic={(topic) => {
-            const savedPost = posts.find((post) => {
-              try { return JSON.parse(post.formData || "{}").travel?.context?.contentId === topic.travel.contentId; }
-              catch { return false; }
-            });
+          {page === "travel" && <TravelSeriesStudio postStatuses={new Map(Array.from(travelPosts, ([id, post]) => [id, post.status]))} onSelectTopic={(topic) => {
+            const savedPost = travelPosts.get(topic.travel.contentId);
             if (savedPost) editPost(savedPost, topic.travel);
             else startWriting(topic.title, topic.keyword, "여행·체험", topic.purpose as Purpose, "", topic.travel);
+            setReturnToTravelQueue(topic.queued);
           }} />}
 
           {page === "keywords" && <section className="rounded-2xl border border-[#ECE8EA] bg-white p-4 sm:p-6"><div className="mb-5"><h2 className="font-semibold">키워드 연구소</h2><p className="mt-1 text-xs leading-5 text-[#918995]">기존 키워드 분석 화면을 유지합니다. 검색 API 연결이나 인증 설정은 이번 화면 개편에서 변경하지 않습니다.</p></div><CompetitorAnalysis initialKeyword={directKeyword} onSelectKeyword={(keyword) => startWriting(keyword, keyword)} /></section>}
@@ -364,13 +375,15 @@ export default function Home() {
                   purpose: value.purpose as Purpose,
                   date: value.date,
                   status: value.status,
+                  url: value.url || posts.find((post) => post.id === editingId)?.url,
                   draft: value.draft,
                   photos: value.photos,
                   formData: value.formData,
                 };
                 setPosts((old) => editingId ? old.map((post) => post.id === editingId ? saved : post) : [saved, ...old]);
                 setEditingId(null);
-                setPage("calendar");
+                setPage(returnToTravelQueue ? "travel" : "calendar");
+                setReturnToTravelQueue(false);
               }}
             />
           )}

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { isNaverPostUrl } from "./travel-publication";
 import TravelResearch from "./travel-research";
 import { emptyTravelEvidence, reservationStructures, travelDraftIssues, travelEvidenceIssues, travelPromptVersion, travelWritingPrompt, type TravelContext, type TravelEvidence } from "./travel-writing";
 
@@ -15,7 +16,7 @@ type Props = {
   initialNotes?: string;
   initialPhotos?: string[];
   initialData?: string;
-  onSave: (v: { title: string; keyword: string; category: Category; purpose: string; date: string; draft: string; photos: string[]; formData: string; status: "원고 작성" | "발행 준비" }) => void;
+  onSave: (v: { title: string; keyword: string; category: Category; purpose: string; date: string; draft: string; photos: string[]; formData: string; status: "원고 작성" | "발행 준비" | "발행 완료"; url?: string }) => void;
 };
 const categories: Category[] = ["맛집·카페", "여행·체험", "교육 정보", "리빙·제품", "생활·정책", "부동산·주거"];
 const purposes: Purpose[] = ["정보", "실사용 후기", "비교", "문제 해결"];
@@ -128,15 +129,16 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
     [next[i], next[j]] = [next[j], next[i]];
     return next;
   });
-  const save = (status: "원고 작성" | "발행 준비") => {
-    if (travel && status === "발행 준비" && (!reviewed || approvalIssues.length)) return;
+  const save = (status: "원고 작성" | "발행 준비" | "발행 완료") => {
+    if (travel && status !== "원고 작성" && (!reviewed || approvalIssues.length)) return;
+    if (status === "발행 완료" && (!travel || !isNaverPostUrl(evidence.publishedUrl))) return;
     const travelData = travel ? {
       context: travel, evidence, titles: travelTitles, editorNotes, promptVersion: travelPromptVersion,
       templateVersion: travelPromptVersion, ctaVariant: travel.group === "reservation" ? evidence.structure : travel.group,
-      approvedOn: status === "발행 준비" ? today() : null,
+      approvedOn: status !== "원고 작성" ? today() : null,
     } : undefined;
     const data = { travel: travelData, keyword, title, category, purpose, date, notes, tips, photoMeta: photos.map(({ id, caption }) => ({ id, caption })), draft };
-    onSave({ title: title || keyword, keyword, category, purpose, date, draft, photos: photos.map(p => p.src), formData: JSON.stringify(data), status });
+    onSave({ title: title || keyword, keyword, category, purpose, date, draft, photos: photos.map(p => p.src), formData: JSON.stringify(data), status, url: travel ? evidence.publishedUrl.trim() : undefined });
   };
   const buildChatGPTPrompt = () => [
     "당신은 한국 네이버 블로그 전문 에디터입니다. 아래 사용자 제공 정보만 근거로 자연스러운 한국어 블로그 원고를 작성하세요.",
@@ -285,10 +287,17 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
         <label className="flex gap-2"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)}/>본문의 출처, 날짜, 가격과 객실 조건, 경험 표현, 링크 및 광고 표시를 확인했어요.</label>
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer">발행 성과 기록</summary>
-          {([["publishedUrl", "발행 URL"], ["clicks", "링크 클릭"], ["bookings", "예약"], ["revenue", "확정 수익과 통화"]] as const).map(([field, label]) => <label key={field} className="mt-2 block">
+          {([["clicks", "링크 클릭"], ["bookings", "예약"], ["revenue", "확정 수익과 통화"]] as const).map(([field, label]) => <label key={field} className="mt-2 block">
             {label}<input className="ml-2 rounded border p-1" value={evidence[field]} onChange={(event) => updateEvidence({ [field]: event.target.value })}/>
           </label>)}
         </details>
+      </div>}
+      {travel && <div className="mt-4 space-y-2 rounded-lg border p-3 text-xs">
+        <label className="block">발행한 네이버 글 주소
+          <input type="url" className="mt-1 block w-full rounded-lg border p-2" value={evidence.publishedUrl} onChange={(event) => setEvidence((old) => ({ ...old, publishedUrl: event.target.value }))} placeholder="https://blog.naver.com/블로그ID/글번호"/>
+        </label>
+        <p>네이버에 글을 올린 뒤 주소를 입력하고 발행 완료를 기록하세요.</p>
+        <button type="button" onClick={() => save("발행 완료")} disabled={!reviewed || approvalIssues.length > 0 || !isNaverPostUrl(evidence.publishedUrl)} className="rounded-lg border px-3 py-2 font-semibold text-[#665174] disabled:opacity-50">발행 완료 기록</button>
       </div>}
       <label className="mt-4 block text-xs text-[#817787]">발행 예정일<input type="date" value={date} onChange={e=>setDate(e.target.value)} className="mt-2 w-full rounded-xl border p-3 text-sm"/></label>
       <div className="mt-5 flex flex-wrap gap-2"><button onClick={()=>save("원고 작성")} className="rounded-xl border px-4 py-3 text-sm">임시 저장</button><button onClick={()=>save("발행 준비")} disabled={Boolean(travel && (!reviewed || approvalIssues.length))} className="rounded-xl bg-[#665174] px-4 py-3 text-sm text-white disabled:opacity-40">발행 준비 저장</button><button onClick={()=>navigator.clipboard?.writeText(draft)} className="rounded-xl border px-4 py-3 text-sm">본문 복사</button><a href="https://blog.naver.com/" target="_blank" rel="noreferrer" className="rounded-xl border px-4 py-3 text-sm">네이버 블로그 열기</a></div>

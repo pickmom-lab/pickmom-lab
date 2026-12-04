@@ -6,6 +6,7 @@ type TravelMode = "자유여행" | "에어텔" | "패키지" | "아직 미정";
 type TopicStatus = "아이디어" | "작성 예정" | "작성 시작" | "발행 완료" | "제외";
 type TopicKind = "검색 유입형" | "비교·구매형" | "할인·특가형" | "경험·정보형";
 
+import { travelPublicationQueue } from "./travel-publication";
 import { getTravelTopicGroup, type TopicGroup } from "./travel-topic-intent";
 import type { TravelContext } from "./travel-writing";
 
@@ -20,6 +21,7 @@ type TravelTopic = {
   affiliate: string;
   basis: string;
   status: TopicStatus;
+  queuedAt?: number;
   group?: TopicGroup | "common" | "stay" | "golf" | "activities";
 };
 
@@ -39,7 +41,8 @@ type TravelSeries = {
 };
 
 type Props = {
-  onSelectTopic: (topic: { title: string; keyword: string; purpose: string; researchBrief: string; travel: TravelContext }) => void;
+  postStatuses: ReadonlyMap<string, string>;
+  onSelectTopic: (topic: { title: string; keyword: string; purpose: string; researchBrief: string; travel: TravelContext; queued: boolean }) => void;
 };
 
 const STORAGE_KEY = "pickmom-travel-series-v1";
@@ -152,7 +155,7 @@ function makeDiscountTopics(destination: string): TravelTopic[] {
   }));
 }
 
-export default function TravelSeriesStudio({ onSelectTopic }: Props) {
+export default function TravelSeriesStudio({ onSelectTopic, postStatuses }: Props) {
   const [destination, setDestination] = useState("");
   const [season, setSeason] = useState("");
   const [companions, setCompanions] = useState<string[]>([]);
@@ -174,7 +177,8 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
       if (raw) {
         const saved = JSON.parse(raw) as TravelSeries[];
         setSeries(saved);
-        setActiveId(saved[0]?.id || "");
+        const previous = window.localStorage.getItem(STORAGE_KEY + "-active");
+        setActiveId(saved.find((item) => item.id === previous)?.id || saved[0]?.id || "");
       }
     } catch { /* Keep the planner usable if saved data is invalid. */ }
     setLoaded(true);
@@ -183,6 +187,10 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   useEffect(() => {
     if (loaded) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(series));
   }, [series, loaded]);
+
+  useEffect(() => {
+    if (loaded && activeId) window.localStorage.setItem(STORAGE_KEY + "-active", activeId);
+  }, [activeId, loaded]);
 
   const activeSeries = useMemo(() => series.find((item) => item.id === activeId) || null, [series, activeId]);
   const updateActive = (updater: (current: TravelSeries) => TravelSeries) => {
@@ -268,8 +276,18 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
     return { ...current, topics: next };
   });
 
+  const setTopicStatus = (topicId: string, status: TopicStatus) => {
+    const queuedAt = Date.now();
+    updateActive((current) => ({
+      ...current,
+      topics: current.topics.map((item) => item.id === topicId
+        ? { ...item, status, queuedAt: status === "작성 예정" ? item.queuedAt ?? queuedAt : undefined }
+        : item),
+    }));
+  };
+
   const selectForWriting = (topic: TravelTopic) => {
-    updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: item.status === "발행 완료" ? item.status : "작성 시작" } : item) }));
+    updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: item.status === "아이디어" ? "작성 시작" : item.status } : item) }));
     const isPreVisit = activeSeries?.travelMode === "아직 미정";
     const group = getTravelTopicGroup(topic);
     const purpose = group === "comparison" ? "비교·분석"
@@ -293,13 +311,14 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
     if (!activeSeries) return;
     const related = activeSeries.topics.filter((item) => item.id !== topic.id && item.status !== "제외" && getTravelTopicGroup(item) !== group).slice(0, 4);
     onSelectTopic({
-      title: topic.title, keyword: topic.keyword, purpose, researchBrief,
+      title: topic.title, keyword: topic.keyword, purpose, researchBrief, queued: topic.status === "작성 예정",
       travel: { contentId: activeSeries.id + "/" + topic.id, group, brief: researchBrief, related: related.map(({ id, title }) => ({ id, title })) },
     });
   };
 
   const visibleTopics = activeSeries?.topics.filter((topic) => topic.status !== "제외") || [];
-  const selectedCount = visibleTopics.filter((topic) => topic.status === "작성 예정").length;
+  const queue = activeSeries ? travelPublicationQueue(activeSeries.id, visibleTopics, postStatuses) : [];
+  const nextTopic = queue[0];
   const displayedTopics = visibleTopics.filter((topic) => tab === "series" || topic.kind === "할인·특가형");
 
   return <section className="mx-auto max-w-6xl space-y-5 pb-8">
@@ -336,6 +355,17 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
             <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{activeSeries.destination} 콘텐츠 제목</h3><p className="mt-1 text-xs text-[#918995]">{activeSeries.season || "시기 미정"} · {describeCompanions(activeSeries.companions) || "동행 미선택"} · 이용 방식: {activeSeries.travelMode}</p></div><span className="rounded-full bg-[#F5F1F6] px-3 py-1 text-[10px] text-[#715B80]">{visibleTopics.length}개 주제</span></div>
             <div className="mt-3 flex flex-wrap gap-2"><button onClick={generateDiscountIdeas} className="rounded-lg border border-[#D8C9E5] bg-[#F8F5FA] px-3 py-2 text-xs font-semibold text-[#665174]">할인·특가 제목 추가</button><button onClick={() => void researchKeywords(activeSeries)} disabled={Boolean(researchingId)} className="rounded-lg border px-3 py-2 text-xs text-[#665174] disabled:opacity-50">관련 키워드 더 찾기</button></div>
           </div>
+          {nextTopic && <section className="space-y-3 rounded-2xl border border-[#D8C9E5] bg-[#F8F5FA] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-[#493A54]">발행 대기열</h3>
+              <button type="button" onClick={() => selectForWriting(nextTopic)} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">다음 글 진행 →</button>
+            </div>
+            <ol className="list-decimal space-y-2 pl-5 text-sm">
+              {queue.map((topic) => <li key={topic.id} className="pl-1">
+                {topic.title} <span className="text-xs text-[#665174]">{postStatuses.get(activeSeries.id + "/" + topic.id) || "작성 예정"}</span>
+              </li>)}
+            </ol>
+          </section>}
           {researchingId === activeId && <p role="status" className="text-xs text-[#665174]">관련 검색어와 글감을 찾고 있어요.</p>}
           {researchStatus?.id === activeId && <p role="status" className="text-xs text-[#665174]">{researchStatus.message} 기본 추천 글감은 계속 사용할 수 있어요.</p>}
           {!!activeSeries.keywordSources?.length && <details className="text-xs text-[#665174]">
@@ -346,7 +376,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
           <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4 md:p-5">
             <div className="mb-4 flex items-center justify-between gap-2">
               <h3 className="font-semibold">{tab === "discount" ? "할인·특가 글감" : "주제별 글감"}</h3>
-              <span className="text-xs text-[#665174]">작성 예정 {selectedCount}개</span>
+              <span className="text-xs text-[#665174]">발행 대기 {queue.length}개</span>
             </div>
             <div className="space-y-6">
               {topicGroups.map((group) => {
@@ -358,12 +388,13 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
                   </header>
                   <ul className="divide-y divide-[#F0ECF1]">
                     {topics.map((topic, index) => {
+                      const progress = postStatuses.get(activeSeries.id + "/" + topic.id);
                       const isReview = topic.kind === "경험·정보형" && activeSeries.travelMode !== "아직 미정";
                       const isSales = topic.kind === "비교·구매형" || topic.kind === "할인·특가형";
                       const badge = isReview ? "후기" : "";
                       return <li key={topic.id} className="px-4 py-3">
                         <div className="flex items-start gap-2">
-                          <input type="checkbox" aria-label={topic.title + " 작성 예정 선택"} checked={topic.status === "작성 예정"} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.checked ? "작성 예정" : "아이디어" } : item) }))} className="mt-1 h-4 w-4 shrink-0 accent-[#665174]"/>
+                          <input type="checkbox" aria-label={topic.title + " 작성 예정 선택"} checked={topic.status === "작성 예정" && progress !== "발행 완료"} disabled={progress === "발행 완료" || topic.status === "발행 완료"} onChange={(event) => setTopicStatus(topic.id, event.target.checked ? "작성 예정" : progress ? "작성 시작" : "아이디어")} className="mt-1 h-4 w-4 shrink-0 accent-[#665174]"/>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                               <h5 className="text-sm font-semibold leading-6 text-[#29252D]">{topic.title}</h5>
@@ -373,12 +404,12 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
                             <p className="mt-0.5 text-xs leading-5 text-[#665869]">추천 키워드 · {topic.keyword}</p>
                             <div className="mt-2 flex flex-wrap items-center gap-3">
                               <button onClick={() => selectForWriting(topic)} className="text-xs font-semibold text-[#665174] underline underline-offset-4">글쓰기 →</button>
-                              {topic.status !== "아이디어" && <span className="text-xs text-[#665869]">{topic.status}</span>}
+                              {(progress || topic.status !== "아이디어") && <span className="text-xs text-[#665869]">{progress || topic.status}</span>}
                               <details className="w-full text-xs text-[#665869]">
                                 <summary className="w-fit cursor-pointer">조사 기준·관리</summary>
                                 <p className="mt-2 leading-5">{topic.basis}</p>
                                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                                  <select aria-label={topic.title + " 진행 상태"} value={topic.status} onChange={(event) => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: event.target.value as TopicStatus } : item) }))} className="rounded-md border bg-white px-2 py-1.5"><option value="아이디어">아이디어</option><option value="작성 예정">작성 예정</option><option value="작성 시작">작성 시작</option><option value="발행 완료">발행 완료</option></select>
+                                  <select aria-label={topic.title + " 진행 상태"} value={topic.status} onChange={(event) => setTopicStatus(topic.id, event.target.value as TopicStatus)} className="rounded-md border bg-white px-2 py-1.5"><option value="아이디어">아이디어</option><option value="작성 예정">작성 예정</option><option value="작성 시작">작성 시작</option><option value="발행 완료">발행 완료</option></select>
                                   <button onClick={() => moveTopic(topic.id, topics[index - 1].id)} disabled={index === 0} className="rounded-md border px-2 py-1.5 disabled:opacity-30">위로</button>
                                   <button onClick={() => moveTopic(topic.id, topics[index + 1].id)} disabled={index === topics.length - 1} className="rounded-md border px-2 py-1.5 disabled:opacity-30">아래로</button>
                                   <button onClick={() => updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: "제외" } : item) }))} className="rounded-md border px-2 py-1.5 text-[#8A4358]">제외</button>
