@@ -374,12 +374,25 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
             const projects = projectsUnder(item);
             const total = projects.reduce((count, project) => count + topicsFor(project).length, 0);
             const done = projects.reduce((count, project) => count + publishedFor(project), 0);
-            return <button key={item.id} onClick={() => open(item)} className="rounded-2xl border border-blue-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md">
-              <span className="block text-xl font-semibold">{item.scope === "country" ? item.country + " 전체" : item.region}</span>
-              {item.id === nhaTrang.id && <span className="mt-1 block text-xs text-[#665174]">알마 리조트 · 골프 · 가족여행</span>}
-              {projects.length > 1 && <span className="mt-1 block text-xs text-[#665174]">{projects.slice(1).map(project => project.region).join(" · ")}</span>}
-              <span className="mt-4 block text-sm text-[#665174]">{done} / {total}편 발행</span>
-            </button>;
+            const children = projects.filter(project => project.id !== item.id);
+            const name = item.scope === "country" ? item.country + " 전체" : item.region;
+            return <article key={item.id} aria-label={name} className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
+              <button type="button" onClick={() => open(item)} className="block w-full p-5 text-left transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700">
+                <span className="flex items-center justify-between gap-2 text-xl font-semibold">
+                  {name}<span aria-hidden="true" className="text-base text-blue-800">→</span>
+                </span>
+                {item.id === nhaTrang.id && <span className="mt-1 block text-xs text-[#665174]">알마 리조트 · 골프 · 가족여행</span>}
+                <span className="mt-2 block text-sm text-[#665174]">{done} / {total}편 발행</span>
+              </button>
+              {children.length > 0 && <ul aria-label={name + " 하위 여행지"} className="space-y-2 border-t border-blue-100 p-3">
+                {children.map(child => <li key={child.id}>
+                  <button type="button" onClick={() => open(child)} className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-medium ${travelStyle(child.region).chip}`}>
+                    <span>{child.region}</span>
+                    <span className="whitespace-nowrap text-xs">글감 {topicsFor(child).length}편 <span aria-hidden="true">→</span></span>
+                  </button>
+                </li>)}
+              </ul>}
+            </article>;
           })}
         </div>
       </section>)}
