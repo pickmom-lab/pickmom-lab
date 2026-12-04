@@ -9,6 +9,7 @@ type RequestBody = {
   purpose?: unknown;
   notes?: unknown;
   tips?: unknown;
+  travelPrompt?: unknown;
   photoCaptions?: unknown;
 };
 
@@ -37,8 +38,9 @@ export async function POST(request: NextRequest) {
   const purpose = text(body.purpose, 40);
   const notes = text(body.notes, 12000);
   const tips = text(body.tips, 2000);
+  const travelPrompt = category === "여행·체험" ? text(body.travelPrompt, 24000) : "";
 
-  if (!keyword || !notes) {
+  if (!keyword || (!notes && !travelPrompt)) {
     return NextResponse.json({ error: "핵심 키워드와 경험·자료를 입력해 주세요." }, { status: 400 });
   }
   if (!categories.includes(category) || !purposes.includes(purpose)) {
@@ -69,7 +71,7 @@ export async function POST(request: NextRequest) {
 - 본문은 주제에 맞는 소제목을 사용해 읽기 쉽게 구성한다. 불필요한 서론·결론 반복을 피한다.
 - 사용자의 핵심 경험과 세부사항을 임의로 삭제하거나 의미를 바꾸지 않는다.
 - 사진 삽입 표시는 본문 안에 [이미지 번호 삽입 – 설명] 형식으로 넣는다. 제공된 사진 번호와 1:1로 맞추고, 사진을 본 것처럼 설명하지 않는다.
-- 최종 출력은 지정된 JSON 스키마에 맞춘다. body에는 본문만 넣고, 별도 해설이나 SEO 점수는 넣지 않는다.
+- 최종 출력은 지정된 JSON 스키마에 맞춘다. 여행시리즈 자료가 있으면 제공된 자료와 유형별 작성 기준을 적용한다. body에는 본문만 넣고, 별도 해설이나 SEO 점수는 넣지 않는다.
 
 콘텐츠 유형별 작성 기준:
 - 실사용 후기: 실제 이용 동기와 과정, 구체적 경험, 장단점, 독자에게 유용한 팁을 입력된 범위에서 구성한다. 입력되지 않은 체험을 추가하지 않는다.
@@ -83,6 +85,7 @@ export async function POST(request: NextRequest) {
     `핵심 키워드: ${keyword}`,
     `카테고리: ${category}`,
     `콘텐츠 유형: ${purpose}`,
+    travelPrompt,
     `사용자가 제공한 경험·자료:\n${notes}`,
     tips ? `이번 글 추가 요청:\n${tips}` : "",
     `사진 설명(실제 이미지 분석 결과가 아님):\n${photoGuide}`,
@@ -111,8 +114,9 @@ export async function POST(request: NextRequest) {
               properties: {
                 title: { type: "string" },
                 body: { type: "string" },
+                ...(travelPrompt ? { titles: { type: "array", items: { type: "string" } }, editorNotes: { type: "string" } } : {}),
               },
-              required: ["title", "body"],
+              required: travelPrompt ? ["title", "body", "titles", "editorNotes"] : ["title", "body"],
               additionalProperties: false,
             },
           },
@@ -148,7 +152,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "AI가 빈 원고를 반환했습니다. 다시 시도해 주세요." }, { status: 502 });
     }
 
-    let draft: { title?: string; body?: string };
+    let draft: { title?: string; body?: string; titles?: string[]; editorNotes?: string };
     try {
       draft = JSON.parse(outputText);
     } catch {
@@ -160,8 +164,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "AI가 제목 또는 본문을 완성하지 못했습니다. 다시 시도해 주세요." }, { status: 502 });
     }
 
+    const titles = draft.titles?.map((title) => title.trim());
+    if (travelPrompt && (titles?.length !== 3 || new Set(titles).size !== 3 || titles.some((title) => !title || /[|｜·:：/–—•\\r\\n]|\\s-\\s/.test(title)))) {
+      return NextResponse.json({ error: "구분 기호 없는 제목 세 개를 받지 못했어요. 다시 생성해 주세요." }, { status: 502 });
+    }
     return NextResponse.json(
-      { title: draft.title.trim(), body: draft.body.trim(), model: result.model || process.env.OPENAI_MODEL || "gpt-5.5" },
+      { titles, editorNotes: draft.editorNotes, title: (titles?.[0] || draft.title).trim(), body: draft.body.trim(), model: result.model || process.env.OPENAI_MODEL || "gpt-5.5" },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
