@@ -5,37 +5,49 @@ import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
 import { destinationId, listDestinations, nhaTrang, saveDestination, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
+import { companions, type Trip, type Companion } from "../travel-series/travel-plan";
 
-type DashboardTopic = { id: string; title: string; status: string; stage?: number; intent: string };
+type DashboardTopic = { id: string; title: string; status: string; stage?: number; intent: string; keyword?: string };
 type Props = {
   topicsFor: (destination: TripDestination) => DashboardTopic[];
   publishedFor: (destination: TripDestination) => number;
   onWrite: (destination: TripDestination, topicId: string) => void;
   onPlan: (destination: TripDestination, stage?: number) => void;
   onManageSeries: () => void;
+  onCreatePlan: (destination: TripDestination, trip: Trip) => boolean;
+  researchFor: (destination: TripDestination) => { message?: string; sources: { url: string; title: string }[] };
 };
 
 const tabs = ["개요", "글감", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
 type Section = typeof tabs[number];
-const field = "min-w-0 rounded-lg border border-[#DDD4E2] bg-white px-3 py-2 text-sm";
-const secondary = "rounded-lg border border-[#DDD4E2] bg-white px-3 py-2 text-sm font-medium text-[#553F62]";
-const primary = "rounded-lg bg-[#665174] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50";
+const field = "min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
+const secondary = "rounded-xl border border-blue-100 bg-white px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50";
+const primary = "rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-50";
 const activeDestinationKey = "pickmom-trip-studio-active";
+const places: Record<string, string[]> = {
+  베트남: ["나트랑", "푸꾸옥", "다낭", "하노이"], 호주: ["시드니", "멜버른", "골드코스트"],
+  미국: ["하와이", "로스앤젤레스", "뉴욕"], 일본: ["오사카", "도쿄", "후쿠오카"],
+  태국: ["방콕", "푸껫", "치앙마이"], 인도네시아: ["발리", "자카르타"],
+  대만: ["타이베이", "가오슝"], 싱가포르: ["싱가포르"], 대한민국: ["제주", "부산", "서울"],
+};
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="rounded-2xl border border-[#E9E2EC] bg-white p-5 md:p-6">
-    <h3 className="mb-4 text-base font-semibold text-[#302539]">{title}</h3>
+  return <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm md:p-6">
+    <h3 className="mb-4 text-lg font-semibold tracking-tight text-slate-900">{title}</h3>
     {children}
   </section>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, researchFor }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [section, setSection] = useState<Section>("개요");
   const [stage, setStage] = useState<number>();
   const [country, setCountry] = useState("");
   const [region, setRegion] = useState("");
+  const [travelers, setTravelers] = useState<Companion[]>([]);
+  const [hotel, setHotel] = useState("");
+  const [details, setDetails] = useState("");
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -55,23 +67,30 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
     setStage(undefined);
   }
 
-  async function add() {
+  async function add(createPlan: boolean) {
     setSaving(true);
     setError("");
     try {
       const id = destinationId(country, region);
-      const existing = destinations.find(item => item.id === id);
-      if (existing) {
-        open(existing);
-      } else {
+      let destination = destinations.find(item => item.id === id);
+      if (!destination) {
         await saveDestination(country, region);
         const updated = await listDestinations();
         setDestinations(updated);
-        const saved = updated.find(item => item.id === id);
-        if (saved) open(saved);
+        destination = updated.find(item => item.id === id);
       }
+      if (!destination) throw new Error("Destination missing");
+      if (createPlan && !onCreatePlan(destination, { region: destination.region, travelers, hotel: hotel.trim(), details: details.trim(), season: "" })) {
+        setError("여행지는 저장했지만 글감은 저장하지 못했어요. 다시 시도해 주세요.");
+        return;
+      }
+      open(destination);
+      if (createPlan) setSection("글감");
       setAdding(false);
       setRegion("");
+      setTravelers([]);
+      setHotel("");
+      setDetails("");
     } catch {
       setError("여행지를 저장할 수 없어요. 브라우저 저장 설정을 확인해 주세요.");
     } finally {
@@ -83,16 +102,17 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const published = selected ? publishedFor(selected) : 0;
   const planned = topics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작");
   const isNhaTrang = selected?.id === nhaTrang.id;
+  const research = selected ? researchFor(selected) : undefined;
 
   return <section className="mx-auto max-w-6xl space-y-5 pb-8" aria-label="PICKMOM TRIP STUDIO">
-    <header className="rounded-3xl bg-[#44324E] px-6 py-8 text-white md:px-10 md:py-10">
-      <p className="text-sm font-semibold tracking-wide text-[#E5D9EC]">PICKMOM TRIP STUDIO</p>
-      {selected && <button className="mt-5 block text-sm text-[#E5D9EC] underline underline-offset-4" onClick={() => {
+    <header className="overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#081e45] via-[#123e85] to-[#126fc4] px-6 py-9 text-white shadow-lg shadow-blue-950/10 md:px-10 md:py-12">
+      <p className="text-sm font-semibold tracking-[0.16em] text-sky-200">PICKMOM TRIP STUDIO</p>
+      {selected && <button className="mt-5 block text-sm text-sky-100 underline underline-offset-4" onClick={() => {
         sessionStorage.removeItem(activeDestinationKey);
         setSelected(undefined);
       }}>모든 여행지</button>}
-      <h2 className="mt-3 text-3xl font-semibold md:text-4xl">{selected ? `${selected.country} ${selected.region}` : "여행 콘텐츠 현황"}</h2>
-      <p className="mt-3 text-sm text-[#E5D9EC]">{selected ? (isNhaTrang ? "알마 리조트 · 골프 · 가족여행" : "여행 기록과 글감을 한곳에서 관리하세요.") : "여행지를 열어 여행 준비 단계, 기록, 사진과 발행 계획을 확인하세요."}</p>
+      <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-5xl">{selected ? `${selected.country} ${selected.region}` : "여행 콘텐츠 현황"}</h2>
+      <p className="mt-4 max-w-lg text-sm leading-6 text-sky-100">{selected ? (isNhaTrang ? "알마 리조트 · 골프 · 가족여행" : "여행 기록과 글감을 한곳에서 관리하세요.") : "여행지별로 글감을 모으고, 사진과 기록을 연결하세요."}</p>
     </header>
     {error && <p className="rounded-lg border border-rose-200 bg-white p-3 text-sm text-rose-800" role="status">{error}</p>}
     {!selected ? <>
@@ -101,19 +121,42 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         <div className="flex gap-2"><button className={secondary} onClick={onManageSeries}>저장된 연재 관리</button>
           <button className={primary} onClick={() => setAdding(value => !value)}>{adding ? "닫기" : "여행지 추가"}</button></div>
       </div>
-      {adding && <form className="flex flex-wrap gap-3 rounded-xl border bg-white p-4" onSubmit={event => { event.preventDefault(); void add(); }}>
-        <label className="grid gap-1 text-xs">국가<input className={field} required list="studio-countries" value={country} onChange={event => setCountry(event.target.value)} placeholder="예: 베트남" /></label>
-        <datalist id="studio-countries">{Array.from(new Set(destinations.map(item => item.country))).map(name => <option key={name} value={name} />)}</datalist>
-        <label className="grid gap-1 text-xs">지역<input className={field} required value={region} onChange={event => setRegion(event.target.value)} placeholder="예: 푸꾸옥" /></label>
-        <button className={primary + " self-end"} disabled={saving || !country.trim() || !region.trim()}>여행지 저장</button>
-      </form>}
+      {adding && <Panel title="새 여행지">
+        <form className="space-y-4" onSubmit={event => {
+          event.preventDefault();
+          const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+          void add(submitter?.value !== "save");
+        }}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm">국가<input className={field} required list="studio-countries" value={country} maxLength={60} onChange={event => setCountry(event.target.value)} placeholder="예: 베트남, 호주, 미국" /></label>
+            <datalist id="studio-countries">{Array.from(new Set([...Object.keys(places), ...destinations.map(item => item.country)])).map(name => <option key={name} value={name} />)}</datalist>
+            <label className="grid gap-1 text-sm">지역<input className={field} required list="studio-regions" value={region} maxLength={60} onChange={event => setRegion(event.target.value)} placeholder="예: 나트랑, 푸꾸옥, 하와이" /></label>
+            <datalist id="studio-regions">{(places[country.trim()] ?? []).map(name => <option key={name} value={name} />)}</datalist>
+          </div>
+          <fieldset><legend className="mb-2 text-sm font-medium">동행</legend>
+            <div className="flex flex-wrap gap-2">{companions.map(item => <label key={item} className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm">
+              <input type="checkbox" className="accent-blue-700" checked={travelers.includes(item)} onChange={event => setTravelers(old => event.target.checked ? [...old, item] : old.filter(value => value !== item))} />{item}
+            </label>)}</div>
+          </fieldset>
+          <label className="grid gap-1 text-sm">숙소 이름 (선택)<input className={field} value={hotel} maxLength={120} onChange={event => setHotel(event.target.value)} placeholder="예: 알마 리조트" /></label>
+          <label className="grid gap-1 text-sm">관심 활동이나 직접 이용한 경험 (선택)<textarea className={field} rows={3} value={details} maxLength={700} onChange={event => setDetails(event.target.value)} placeholder="예: 골프 라운딩, 보호자와 함께한 키즈 프로그램" /></label>
+          <div className="rounded-xl bg-sky-50 p-3 text-sm text-slate-700">
+            <p>비교 글감 예시 · 조식 포함과 불포함, 시내 숙소와 리조트, 골프 라운딩 총비용과 이동 조건</p>
+            <p className="mt-1 text-xs">글감 만들기를 선택하면 입력한 조건으로 웹 출처도 조사해요.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className={primary} value="plan" disabled={saving || !country.trim() || !region.trim()}>여행지 저장하고 글감 만들기</button>
+            <button className={secondary} value="save" disabled={saving || !country.trim() || !region.trim()}>여행지만 저장</button>
+          </div>
+        </form>
+      </Panel>}
       {Array.from(new Set(destinations.map(item => item.country))).map(name => <section key={name} aria-label={name}>
         <h4 className="mb-2 text-sm font-semibold text-[#665174]">{name}</h4>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {destinations.filter(item => item.country === name).map(item => {
             const total = topicsFor(item).length;
             const done = publishedFor(item);
-            return <button key={item.id} onClick={() => open(item)} className="rounded-2xl border border-[#E9E2EC] bg-white p-5 text-left hover:border-[#8D789C]">
+            return <button key={item.id} onClick={() => open(item)} className="rounded-2xl border border-blue-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md">
               <span className="block text-xl font-semibold">{item.region}</span>
               {item.id === nhaTrang.id && <span className="mt-1 block text-xs text-[#665174]">알마 리조트 · 골프 · 가족여행</span>}
               <span className="mt-4 block text-sm text-[#665174]">{done} / {total}편 발행</span>
@@ -148,12 +191,16 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         </Panel>}
       </>}
       {section === "글감" && <Panel title={stage === undefined ? "글감 목록" : travelStages[stage]}>
+        {research?.message && <p className="mb-3 rounded-xl bg-sky-50 p-3 text-sm text-blue-950" role="status">{research.message}</p>}
+        {!!research?.sources.length && <details className="mb-3 text-sm text-blue-800"><summary>웹 조사 출처</summary>
+          <ul className="mt-2 space-y-1">{research.sources.map(({ url, title }) => <li key={url}><a className="underline" href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
+        </details>}
         <div className="mb-4 flex flex-wrap gap-2">
           {stage !== undefined && <button className={secondary} onClick={() => setStage(undefined)}>전체 글감</button>}
           <button className={primary} onClick={() => onPlan(selected, stage)}>글감 기획</button>
         </div>
         <ul className="divide-y">{topics.filter(topic => stage === undefined || topic.stage === stage).map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-          <div><p className="text-xs text-[#665174]">{topic.status}</p><p className="mt-1 text-sm font-medium">{topic.title}</p></div>
+          <div><p className="text-xs text-blue-800">{topic.status}</p><p className="mt-1 text-sm font-medium">{topic.title}</p>{topic.keyword && <p className="mt-1 text-xs text-slate-600">키워드 · {topic.keyword}</p>}</div>
           <button className={secondary} onClick={() => onWrite(selected, topic.id)}>글감 열기</button>
         </li>)}</ul>
         {!topics.some(topic => stage === undefined || topic.stage === stage) && <p className="text-sm text-[#665174]">아직 등록된 글감이 없어요.</p>}

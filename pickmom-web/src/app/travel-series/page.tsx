@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { TemplateSettings } from "../components/travel-template";
 import TripDashboard from "../components/trip-dashboard";
 import { nhaTrang, type TripDestination } from "../components/trip-photo-library";
 import { nhaTrangTopics, travelStages } from "../components/nha-trang-plan";
+import { validTravelUrl } from "../components/travel-writing";
 
 import { buildTravelPlan, companions, defaultMix, kinds, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
-type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; priority?: boolean };
-type Series = { id: string; title: string; region: string; topics: Topic[]; trip?: Trip; destinationId?: string };
+type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; priority?: boolean; keyword?: string };
+type ResearchSource = { url: string; title: string };
+type Series = { id: string; title: string; region: string; topics: Topic[]; trip?: Trip; destinationId?: string; sources?: ResearchSource[] };
 type Workspace = { series: Series[]; activeId: string };
 
 const storage = "pickmom-independent-travel-series-v1";
@@ -54,6 +56,8 @@ function MixFields({ mix, setMix }: { mix: Mix; setMix: (mix: Mix) => void }) {
 
 export default function IndependentTravelSeries() {
   const [workspace, setWorkspace] = useState(initial);
+  const currentWorkspace = useRef(initial);
+  const [researchStatus, setResearchStatus] = useState<Record<string, string>>({});
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState("");
   const [view, setView] = useState<"series" | "templates">("series");
@@ -73,7 +77,9 @@ export default function IndependentTravelSeries() {
       const saved = localStorage.getItem(storage);
       if (saved) {
         const old = JSON.parse(saved) as Workspace;
-        setWorkspace(old.series.some(item => item.id === studioSeed.id) ? old : { ...old, series: [studioSeed, ...old.series] });
+        const next = old.series.some(item => item.id === studioSeed.id) ? old : { ...old, series: [studioSeed, ...old.series] };
+        currentWorkspace.current = next;
+        setWorkspace(next);
       }
     } catch {
       setNotice("저장된 연재를 불러오지 못했어요.");
@@ -92,12 +98,79 @@ export default function IndependentTravelSeries() {
   function save(next: Workspace) {
     try {
       localStorage.setItem(storage, JSON.stringify(next));
+      currentWorkspace.current = next;
       setWorkspace(next);
       setNotice("");
       return true;
     } catch {
       setNotice("브라우저에 저장하지 못했어요. 입력 내용을 확인한 뒤 다시 시도해 주세요.");
       return false;
+    }
+  }
+
+  function createDestinationPlan(destination: TripDestination, trip: Trip) {
+    if (!ready) return false;
+    const seriesId = crypto.randomUUID();
+    const stay = trip.hotel || destination.region;
+    const topics: Topic[] = buildTravelPlan(trip, defaultMix).map(topic => ({ ...topic, keyword: topic.title }));
+    if (!trip.hotel) topics.unshift({
+      id: "stay-location", status: "예정", kind: "비교형", stage: "숙소 예약",
+      title: destination.region + " 시내 숙소와 리조트 선택 기준",
+      keyword: destination.region + " 시내 호텔 리조트 비교", note: "이동 시간, 식사 선택지, 동행에게 필요한 시설을 비교하세요. 실제 숙소와 지역 조건은 공식 안내에서 확인하세요.",
+    });
+    if (/골프|라운딩|티타임/.test(trip.details)) topics.unshift({
+      id: "activity-golf", status: "예정", kind: "비교형", stage: "현지 액티비티",
+      title: destination.region + " 골프장 라운딩 총비용과 이동 조건 비교",
+      keyword: destination.region + " 골프장 그린피 캐디피 카트비", note: "티타임별 포함 비용과 숙소에서의 이동을 같은 조건으로 비교하세요.",
+    });
+    if (/키즈\s*(?:클럽|프로그램)|어린이\s*프로그램/.test(trip.details)) topics.unshift({
+      id: "activity-kids", status: "예정", kind: "정보형", stage: "현지 액티비티",
+      title: stay + " 키즈 프로그램 연령과 보호자 동반 조건",
+      keyword: stay + " 키즈클럽 연령 보호자 동반", note: "프로그램 시간, 대상 연령, 보호자 동반과 사전 신청 여부를 확인하세요.",
+    });
+    const current = currentWorkspace.current;
+    const series: Series = { id: seriesId, title: destination.region + " 여행 글감", region: destination.region, destinationId: destination.id, trip, topics };
+    if (!save({ series: [series, ...current.series], activeId: seriesId })) return false;
+    void researchDestination(destination, seriesId, trip);
+    return true;
+  }
+
+  async function researchDestination(destination: TripDestination, id: string, trip: Trip) {
+    const updateStatus = (message: string) => setResearchStatus(previous => ({ ...previous, [destination.id]: message }));
+    updateStatus("웹에서 여행지와 관심 활동을 조사하고 있어요. 기본 글감은 먼저 볼 수 있어요.");
+    try {
+      const response = await fetch("/api/openai/travel-research", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "topics", query: [
+          "여행지 " + destination.country + " " + destination.region,
+          "동행 " + (trip.travelers.join(", ") || "미정"),
+          trip.hotel ? "숙소 " + trip.hotel : "숙소 미정. 지역별 숙소 선택과 이동·시설 비교를 조사.",
+          "관심 활동 또는 여행 메모 " + (trip.details || "미입력. 목적지 공식 관광 안내에서 여행 준비와 체험 후보를 조사."),
+        ].join("\n") }),
+      });
+      if (!response.ok) {
+        updateStatus(response.status === 503 ? "웹 조사 설정이 연결되면 출처 기반 글감을 만들 수 있어요. 지금은 입력을 바탕으로 만든 후보를 보여드려요." : "웹 조사에 실패했어요. 입력을 바탕으로 만든 글감 후보는 저장했습니다.");
+        return;
+      }
+      const data = await response.json() as { sources: ResearchSource[]; topics: { group: keyof typeof authoringKinds; keyword: string; title: string; intent: string }[] };
+      const sources = data.sources.filter(source => validTravelUrl(source.url));
+      if (!sources.length) throw new Error("Missing research sources");
+      const current = currentWorkspace.current;
+      const target = current.series.find(item => item.id === id);
+      if (!target) return;
+      const normalized = (value: string) => value.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+      const seen = new Set(current.series.filter(item => item.destinationId === destination.id).flatMap(item =>
+        item.topics.flatMap(topic => [normalized(topic.title), normalized(topic.keyword ?? topic.title)])));
+      const added = data.topics.flatMap((topic): Topic[] => {
+        const keys = [normalized(topic.title), normalized(topic.keyword)];
+        if (!keys.every(Boolean) || keys.some(key => seen.has(key)) || !authoringKinds[topic.group]) return [];
+        keys.forEach(key => seen.add(key));
+        return [{ id: crypto.randomUUID(), title: topic.title, keyword: topic.keyword, kind: authoringKinds[topic.group], status: "예정", note: topic.intent }];
+      });
+      const saved = save({ ...current, series: current.series.map(item => item.id === id ? { ...item, sources, topics: [...item.topics, ...added] } : item) });
+      updateStatus(saved ? (added.length ? `웹 출처에서 발견한 글감 ${added.length}편을 추가했어요.` : "웹 조사를 마쳤어요. 기존 후보와 겹치는 글감은 추가하지 않았어요.") : "웹 조사 결과를 저장할 수 없었어요.");
+    } catch {
+      updateStatus("웹 조사 결과를 불러올 수 없었어요. 기존 글감은 계속 볼 수 있어요.");
     }
   }
 
@@ -141,7 +214,7 @@ export default function IndependentTravelSeries() {
       setNotice("이 시리즈에 같은 제목의 글감이 있어요.");
       return;
     }
-    const topic: Topic = { id: existing?.id || crypto.randomUUID(), title, kind, status: existing?.status || "예정",
+    const topic: Topic = { id: existing?.id || crypto.randomUUID(), title, kind, status: existing?.status || "예정", keyword: existing?.keyword,
       stage: String(values.get("stage") || "") || existing?.stage, priority: values.has("priority"), note: String(values.get("note")).trim() };
     if (updateTopics(existing ? topics.map((item) => item.id === existing.id ? topic : item) : [...topics, topic])) {
       setTopicForm(undefined);
@@ -179,13 +252,18 @@ export default function IndependentTravelSeries() {
 
   const edited = topicForm && topicForm !== "new" ? topicForm : undefined;
   const linked = (item: TripDestination) => workspace.series.filter(series => series.destinationId === item.id);
-  if (studio) return <main className="min-h-screen bg-[#f7f4f8] px-4 py-6 text-[#292330] sm:px-7 sm:py-10">
+  if (studio) return <main className="min-h-screen bg-[#f1f6fc] px-4 py-6 text-slate-900 sm:px-7 sm:py-10">
     <TripDashboard
       topicsFor={item => linked(item).flatMap(series => series.topics.map(topic => ({
-        id: series.id + "/" + topic.id, title: topic.title, intent: topic.note,
+        id: series.id + "/" + topic.id, title: topic.title, intent: topic.note, keyword: topic.keyword,
         stage: stageIndex(topic), status: topic.status === "완료" ? "발행 완료" : topic.priority ? "작성 예정" : "아이디어",
       })))}
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
+      onCreatePlan={createDestinationPlan}
+      researchFor={item => ({
+        message: researchStatus[item.id],
+        sources: [...new Map(linked(item).flatMap(series => series.sources ?? []).map(source => [source.url, source])).values()],
+      })}
       onWrite={(item, id) => {
         for (const series of linked(item)) {
           const topic = series.topics.find(entry => series.id + "/" + entry.id === id);
