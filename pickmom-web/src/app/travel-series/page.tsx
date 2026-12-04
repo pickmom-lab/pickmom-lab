@@ -338,9 +338,10 @@ export default function IndependentTravelSeries() {
             <div className="mt-2 flex flex-wrap gap-2">
               {companions.map((member) => <label key={member} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-[#d8cedd] px-3 py-2 text-sm">
                 <input type="radio" name="member" checked={travelers.includes(member)} className="accent-[#604773]"
-                  onChange={() => setTravelers([member])} /><span>{partyName(member)}<span className="block text-xs text-slate-600">{partyCountLabel(member)}</span></span>
+                  onChange={() => setTravelers([member])} /><span>{partyName(member)}</span>
               </label>)}
             </div>
+            {travelers[0] && <p className="mt-2 text-sm text-slate-600" role="status">{partyName(travelers[0])} 기준: {partyCountLabel(travelers[0])}</p>}
           </fieldset>
           <label className="block text-sm">상세 내용<textarea name="details" className={field} rows={4} maxLength={1500} placeholder="예: 4인·6인 객실, 소파베드, 키즈클럽, 부모님 이동 동선, 라운딩 계획" /></label>
           <MixFields mix={newMix} setMix={setNewMix} />

@@ -169,8 +169,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           <fieldset><legend className="mb-2 text-sm font-medium">구성원</legend>
             <div className="flex flex-wrap gap-2">{companions.map(item => <label key={item} className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm">
               <input type="radio" name="traveler" required className="accent-blue-700" checked={traveler === item} onChange={() => setTraveler(item)} />
-              <span>{partyName(item)}{partyName(item) !== partyCountLabel(item) && <span className="block text-xs text-slate-600">{partyCountLabel(item)}</span>}</span>
+              <span>{partyName(item)}</span>
             </label>)}</div>
+            {traveler && <p className="mt-2 text-sm text-slate-600" role="status">{partyName(traveler)} 기준: {partyCountLabel(traveler)}</p>}
           </fieldset>
           <label className="grid gap-1 text-sm">숙소 이름 (선택)<input className={field} value={hotel} maxLength={120} onChange={event => setHotel(event.target.value)} placeholder="예: 알마 리조트" /></label>
           <label className="grid gap-1 text-sm">관심 활동이나 직접 이용한 경험 (선택)<textarea className={field} rows={3} value={details} maxLength={700} onChange={event => setDetails(event.target.value)} placeholder="예: 골프 라운딩, 보호자와 함께한 키즈 프로그램" /></label>
