@@ -202,14 +202,19 @@ export default function IndependentTravelSeries() {
     }
   }
 
-  function setTopicQueued(destination: TripDestination, id: string, priority: boolean) {
+  function setTopicsQueued(ids: string[], priority: boolean) {
     const current = currentWorkspace.current;
-    const series = current.series.find(entry => entry.destinationId === destination.id &&
-      entry.topics.some(topic => entry.id + "/" + topic.id === id && topic.status !== "완료"));
-    if (!series) return false;
-    return save({ ...current, series: current.series.map(entry => entry.id !== series.id ? entry : {
-      ...entry, topics: entry.topics.map(topic => entry.id + "/" + topic.id === id ? { ...topic, priority } : topic),
-    }) });
+    const pending = new Set(ids);
+    const series = current.series.map(entry => {
+      const topics = entry.topics.map(topic => {
+        const id = entry.id + "/" + topic.id;
+        if (!pending.has(id) || topic.status === "완료") return topic;
+        pending.delete(id);
+        return { ...topic, priority };
+      });
+      return topics.some((topic, index) => topic !== entry.topics[index]) ? { ...entry, topics } : entry;
+    });
+    return ids.length > 0 && pending.size === 0 && save({ ...current, series });
   }
 
   function createDestinationPlan(destination: TripDestination, trip: Trip, linkedGroup = Boolean(destination.parentId)) {
@@ -458,7 +463,7 @@ export default function IndependentTravelSeries() {
       })))}
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
       onCreatePlan={createDestinationPlan}
-      onSetQueued={setTopicQueued}
+      onSetQueued={setTopicsQueued}
       initialStage={projectStage}
       onDeletePlan={deleteDestinationPlan}
       activityFor={item => projectActivity(workspace, item.id)}
