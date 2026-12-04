@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
 import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, saveDestinations, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
-import { companions, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
+import { companions, kinds, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
@@ -16,8 +16,7 @@ type Props = {
   publishedFor: (destination: TripDestination) => number;
   onWrite: (destination: TripDestination, topicId: string) => void;
   onSetQueued: (topicIds: string[], queued: boolean) => boolean;
-  initialStage?: number;
-  onPlan: (destination: TripDestination, stage?: number, addTopic?: boolean) => void;
+  onAddTopic: (destination: TripDestination, stage: number, title: string, kind: Kind) => string | undefined;
   onManageSeries: () => void;
   onCreatePlan: (destination: TripDestination, trip: Trip, linkedGroup?: boolean) => boolean;
   onDeletePlan: (destination: TripDestination) => boolean;
@@ -98,11 +97,12 @@ function groupTopics(topics: ProjectTopic[], stage?: number): TopicGroup[] {
     { label: "단계 미지정", entries: topics.filter(topic => topic.stage === undefined) }];
 }
 
-function GroupedTopics({ groups, showHeadings, showEmptyStages = false, renderStageAction, renderTopic }: {
+function GroupedTopics({ groups, showHeadings, showEmptyStages = false, renderStageAction, renderStageForm, renderTopic }: {
   groups: TopicGroup[];
   showHeadings: boolean;
   showEmptyStages?: boolean;
   renderStageAction?: (stage: number) => ReactNode;
+  renderStageForm?: (stage: number) => ReactNode;
   renderTopic: (topic: ProjectTopic) => ReactNode;
 }) {
   const populated = groups.filter(group => group.entries.length || (showEmptyStages && group.stage !== undefined));
@@ -113,9 +113,38 @@ function GroupedTopics({ groups, showHeadings, showEmptyStages = false, renderSt
       {group.stage !== undefined && renderStageAction?.(group.stage)}
       <span className="ml-auto text-xs text-slate-600">{group.entries.length}편</span>
     </div>}
+    {group.stage !== undefined && renderStageForm?.(group.stage)}
     {group.entries.length ? <ul className="divide-y">{group.entries.map(topic => <li key={topic.id} className="flex items-start gap-3 py-3">{renderTopic(topic)}</li>)}</ul> :
       <p className="py-3 text-sm text-slate-600">아직 등록된 글감이 없어요.</p>}
   </section>)}</>;
+}
+
+function InlineTopicForm({ stage, onSave, onCancel }: {
+  stage: string;
+  onSave: (title: string, kind: Kind) => string | undefined;
+  onCancel: () => void;
+}) {
+  const [error, setError] = useState("");
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const failure = onSave(String(values.get("title") ?? "").trim(), String(values.get("kind")) as Kind);
+    if (failure) setError(failure);
+    else onCancel();
+  }
+
+  return <form onSubmit={submit} aria-label={stage + " 글감 추가"} className="space-y-2 border-b border-slate-200 py-3">
+    <div className="flex flex-wrap gap-2">
+      <input name="title" aria-label="글감 제목" placeholder="글감 제목" autoFocus required className={field + " w-full sm:flex-1"} />
+      <select name="kind" aria-label="글 유형" defaultValue="정보형" className={field}>
+        {kinds.map(kind => <option key={kind}>{kind}</option>)}
+      </select>
+      <button type="submit" className={primary}>추가</button>
+      <button type="button" className={secondary} onClick={onCancel}>취소</button>
+    </div>
+    {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+  </form>;
 }
 
 function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel?: string }) {
@@ -134,15 +163,16 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
   </div>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQueued, initialStage, onPlan, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQueued, onAddTopic, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [created, setCreated] = useState<TripDestination>();
   const [createdAreas, setCreatedAreas] = useState<TripDestination[]>([]);
   const [parentDraft, setParentDraft] = useState<TripDestination>();
   const createdAction = useRef<HTMLButtonElement>(null);
-  const [section, setSection] = useState<Section>(initialStage === undefined ? "개요" : "글감");
-  const [stage, setStage] = useState(initialStage);
+  const [section, setSection] = useState<Section>("개요");
+  const [stage, setStage] = useState<number>();
+  const [addStage, setAddStage] = useState<number>();
   const [filterProjectId, setFilterProjectId] = useState("");
   const [selectedTopicIds, setSelectedTopicIds] = useState(() => new Set<string>());
   const [queueMessage, setQueueMessage] = useState("");
@@ -176,6 +206,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     setSelected(item);
     setSection("개요");
     setStage(undefined);
+    setAddStage(undefined);
     setFilterProjectId("");
     setSelectedTopicIds(new Set());
     setQueueMessage("");
@@ -479,7 +510,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
       </section>)}
     </> : <>
       <nav aria-label="여행 프로젝트 메뉴" className="flex flex-wrap gap-2">
-        {tabs.map(tab => <button key={tab} onClick={() => { setSection(tab); setStage(undefined); setFilterProjectId(""); }} aria-pressed={section === tab} className={section === tab ? primary : secondary}>{tab}</button>)}
+        {tabs.map(tab => <button key={tab} onClick={() => { setSection(tab); setStage(undefined); setAddStage(undefined); setFilterProjectId(""); }} aria-pressed={section === tab} className={section === tab ? primary : secondary}>{tab}</button>)}
         <button type="button" disabled={deleting} onClick={() => void remove(selected)} className="ml-auto rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50">{deleting ? "삭제 중…" : "여행지 삭제"}</button>
       </nav>
       {section === "개요" && <>
@@ -547,8 +578,8 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
       </>}
       {section === "글감" && <Panel title={`글감 목록 · ${topicGroups.reduce((count, group) => count + group.entries.length, 0)}편`}>
         {projects.length > 1 && <div className="mb-4 flex flex-wrap gap-2" aria-label="글감 지역 선택">
-          <button className={!filterProjectId ? primary : secondary} onClick={() => setFilterProjectId("")}>모든 지역</button>
-          {projects.map(item => <button key={item.id} className={filterProjectId === item.id ? primary : secondary} onClick={() => setFilterProjectId(item.id)}>
+          <button className={!filterProjectId ? primary : secondary} onClick={() => { setFilterProjectId(""); setAddStage(undefined); }}>모든 지역</button>
+          {projects.map(item => <button key={item.id} className={filterProjectId === item.id ? primary : secondary} onClick={() => { setFilterProjectId(item.id); setAddStage(undefined); }}>
             {item.id === selected.id ? `${item.region} 공통` : item.region}
           </button>)}
         </div>}
@@ -561,20 +592,24 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         <div className="mb-4 flex flex-wrap gap-2">
           <label className="flex items-center gap-2 text-sm text-slate-700">
             여행 준비 단계
-            <select className={field} value={stage ?? ""} onChange={event => setStage(event.target.value === "" ? undefined : Number(event.target.value))}>
+            <select className={field} value={stage ?? ""} onChange={event => { setStage(event.target.value === "" ? undefined : Number(event.target.value)); setAddStage(undefined); }}>
               <option value="">전체 단계</option>
               {travelStages.map((label, index) => <option key={label} value={index}>{label}</option>)}
             </select>
           </label>
           {selectedTopicIds.size > 0 && <button type="button" className={primary} onClick={() => saveQueue([...selectedTopicIds], true)}>작성 예정 · {selectedTopicIds.size}편</button>}
-          {stage !== undefined && <button type="button" className={secondary} onClick={() => onPlan(visibleProjects.length === 1 ? visibleProjects[0] : selected, stage, true)}>이 단계에 글감 추가</button>}
-
         </div>
         <GroupedTopics groups={topicGroups} showHeadings showEmptyStages renderStageAction={index =>
-          <button type="button" className="rounded-md border border-blue-100 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-900 hover:bg-blue-100"
-            aria-label={travelStages[index] + " 이 단계 글감 관리"} aria-pressed={stage === index}
-            onClick={() => setStage(index)}>이 단계 글감 관리</button>
-        } renderTopic={topic => <>
+          <button type="button" className={iconButton} aria-label={travelStages[index] + " 글감 추가"}
+            aria-expanded={addStage === index} onClick={() => setAddStage(addStage === index ? undefined : index)}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        } renderStageForm={index => addStage === index && <InlineTopicForm
+          stage={travelStages[index]} onCancel={() => setAddStage(undefined)}
+          onSave={(title, kind) => onAddTopic(visibleProjects.length === 1 ? visibleProjects[0] : selected, index, title, kind)}
+        />} renderTopic={topic => <>
           {topic.status === "아이디어" ? <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-blue-700"
             aria-label={topic.title + " 선택"} checked={selectedTopicIds.has(topic.id)}
             onChange={event => toggleTopicSelection(topic.id, event.target.checked)}

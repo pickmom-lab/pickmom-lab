@@ -147,7 +147,6 @@ export default function IndependentTravelSeries() {
   const [view, setView] = useState<"series" | "templates">("series");
   const [studio, setStudio] = useState(true);
   const [project, setProject] = useState<TripDestination>();
-  const [projectStage, setProjectStage] = useState<number>();
   const [seriesForm, setSeriesForm] = useState(false);
   const [travelers, setTravelers] = useState<Companion[]>([]);
   const [newMix, setNewMix] = useState<Mix>(defaultMix);
@@ -458,7 +457,6 @@ export default function IndependentTravelSeries() {
       setTopicForm(undefined);
       if (!existing) {
         setFilter("전체");
-        if (projectStage !== undefined) setStudio(true);
       }
     }
   }
@@ -502,7 +500,6 @@ export default function IndependentTravelSeries() {
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
       onCreatePlan={createDestinationPlan}
       onSetQueued={setTopicsQueued}
-      initialStage={projectStage}
       onDeletePlan={deleteDestinationPlan}
       activityFor={item => projectActivity(workspace, item.id)}
       onSaveActivity={saveProjectActivity}
@@ -517,7 +514,6 @@ export default function IndependentTravelSeries() {
           const topic = series.topics.find(entry => series.id + "/" + entry.id === id);
           if (!topic) continue;
           setProject(item);
-          setProjectStage(undefined);
           setWorkspace(previous => ({ ...previous, activeId: series.id }));
           setTopicForm(topic);
           setSeriesForm(false);
@@ -526,24 +522,22 @@ export default function IndependentTravelSeries() {
           break;
         }
       }}
-      onPlan={(item, stage, addTopic) => {
-        let series = linked(item)[0];
-        if (!series && addTopic) {
-          series = { id: crypto.randomUUID(), title: item.region + " 여행 글감", region: item.region, destinationId: item.id, topics: [] };
-          const current = currentWorkspace.current;
-          if (!save({ ...current, series: [series, ...current.series], activeId: series.id })) return;
+      onAddTopic={(item, stage, title, kind) => {
+        if (!title || !kinds.includes(kind)) return "제목과 글 유형을 확인해 주세요.";
+        const current = currentWorkspace.current;
+        const matchingSeries = current.series.filter(series => series.destinationId === item.id);
+        if (matchingSeries.some(series => series.topics.some(topic => topicKey(topic.title) === topicKey(title)))) {
+          return "이 여행지에 같은 제목의 글감이 있어요.";
         }
-        setProject(item);
-        setProjectStage(stage);
-        if (series) setWorkspace(previous => ({ ...previous, activeId: series.id }));
-        setSeriesForm(!series);
-        setTopicForm(series ? "new" : undefined);
-        setView("series");
-        setStudio(false);
+        const topic: Topic = { id: crypto.randomUUID(), title, kind, status: "예정", stage: travelStages[stage], note: "", edited: true };
+        const first = matchingSeries[0];
+        const series = first
+          ? current.series.map(entry => entry.id === first.id ? { ...entry, topics: [...entry.topics, topic] } : entry)
+          : [{ id: crypto.randomUUID(), title: item.region + " 여행 글감", region: item.region, destinationId: item.id, topics: [topic] }, ...current.series];
+        return save({ ...current, series }) ? undefined : "브라우저에 저장하지 못했어요. 다시 시도해 주세요.";
       }}
       onManageSeries={() => {
         setProject(undefined);
-        setProjectStage(undefined);
         setTopicForm(undefined);
         setStudio(false);
       }}
@@ -638,7 +632,7 @@ export default function IndependentTravelSeries() {
               <h3 className="font-bold">{edited ? "글감 수정" : "내가 쓸 글감 추가"}</h3>
               <label className="block text-sm">글감 제목<input name="title" defaultValue={edited?.title} required maxLength={140} className={field} /></label>
               <label className="block text-sm">글 유형<select name="kind" defaultValue={edited?.kind || "예약형"} className={field}>{kinds.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
-              <label className="block text-sm">여행 준비 단계<select name="stage" defaultValue={edited ? travelStages[stageIndex(edited) ?? -1] ?? "" : travelStages[projectStage ?? -1] ?? ""} className={field}>
+              <label className="block text-sm">여행 준비 단계<select name="stage" defaultValue={edited ? travelStages[stageIndex(edited) ?? -1] ?? "" : ""} className={field}>
                 <option value="">단계 선택</option>{travelStages.map(stage => <option key={stage}>{stage}</option>)}
               </select></label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="priority" defaultChecked={edited?.priority} />우선 작성 목록에 넣기</label>
