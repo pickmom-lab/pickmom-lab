@@ -137,9 +137,7 @@ export default function IndependentTravelSeries() {
             const revised = studioSeed.topics.find(item => item.id === topic.id);
             return revised ? { ...topic, title: revised.title, kind: revised.kind, note: revised.note, keyword: revised.keyword, evidence: revised.evidence } : topic;
           }) };
-          const regional = buildHawaiiPlaceTopics(series.region, series.signals);
-          if (!series.trip || !regional.some(topic => !series.topics.some(existing => existing.id === topic.id))) return series;
-          return { ...series, topics: appendResearchTopics(series.topics, evidenceTopics(series.trip, series.signals ?? [])) };
+          return series;
         }) };
         currentWorkspace.current = next;
         setWorkspace(next);
@@ -160,8 +158,9 @@ export default function IndependentTravelSeries() {
         const destination = destinations.find(item => item.id === entry.destinationId);
         if (!trip || !destination) return entry;
         const linkedGroup = Boolean(destination.parentId) || destinations.some(item => item.parentId === destination.id);
-        const topics = appendMissingStudioTopics(trip, entry.topics, linkedGroup);
-        if (topics === entry.topics) return entry;
+        const enriched = appendResearchTopics(entry.topics, evidenceTopics(trip, entry.signals ?? []));
+        const topics = appendMissingStudioTopics(trip, enriched, linkedGroup);
+        if (JSON.stringify(topics) === JSON.stringify(entry.topics)) return entry;
         changed = true;
         return { ...entry, topics };
       });
@@ -334,7 +333,7 @@ export default function IndependentTravelSeries() {
       const target = current.series.find(item => item.id === id);
       if (!target) return;
       if (projectActivity(current, destination.id) !== trip.details) {
-        updateStatus("여행 기록이 바뀌었어요. 새 기록을 반영하려면 글감을 다시 조사해 주세요.");
+        updateStatus("최신 여행 기록을 저장했어요.");
         return;
       }
       const signals = observed.length ? observed : (target.signals ?? []);
@@ -452,15 +451,9 @@ export default function IndependentTravelSeries() {
       researchFor={item => ({
         message: researchStatus[item.id],
         sources: [...new Map(linked(item).flatMap(series => series.sources ?? []).map(source => [source.url, source])).values()],
-        canRefresh: linked(item).some(series => Boolean(series.trip)) || buildHawaiiPlaceTopics(item.region).length > 0,
-        pending: linked(item).some(series => pendingResearch.current.has(series.id)),
+
       })}
-      onRefreshResearch={(item, linkedGroup) => {
-        const series = linked(item).find(candidate => Boolean(candidate.trip));
-        const details = projectActivity(currentWorkspace.current, item.id);
-        if (series?.trip) void researchDestination(item, series.id, { ...series.trip, details }, linkedGroup);
-        else if (buildHawaiiPlaceTopics(item.region).length) createDestinationPlan(item, { region: item.region, travelers: [], hotel: "", details, season: "" }, linkedGroup);
-      }}
+
       onWrite={(item, id) => {
         for (const series of linked(item)) {
           const topic = series.topics.find(entry => series.id + "/" + entry.id === id);
