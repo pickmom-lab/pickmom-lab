@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import { isNaverPostUrl } from "./travel-publication";
 import TravelResearch from "./travel-research";
-import { emptyTravelEvidence, reservationStructures, travelDraftIssues, travelEvidenceIssues, travelPromptVersion, travelWritingPrompt, type TravelContext, type TravelEvidence } from "./travel-writing";
+import { emptyTravelEvidence, reservationStructures, travelDraftIssues, travelEvidenceIssues, travelPerformance, travelPromptVersion, travelWritingPrompt, type TravelContext, type TravelEvidence } from "./travel-writing";
+import TripPhotoPicker from "./trip-photo-picker";
 
 type Category = "맛집·카페" | "여행·체험" | "교육 정보" | "리빙·제품" | "생활·정책" | "부동산·주거";
 type Purpose = "정보" | "실사용 후기" | "비교" | "문제 해결";
@@ -89,7 +90,11 @@ export default function WritingStudio({ initialKeyword = "", initialTopic, initi
       setPurpose(d.purpose === "직접 경험·방문 후기" ? "실사용 후기" : d.purpose === "비교·분석" ? "비교" : d.purpose === "문제 해결·노하우" ? "문제 해결" : "정보");
       setDate(d.date || today());
       setNotes(d.notes || Object.values(d.values || {}).filter(Boolean).join("\n"));
-      setTravel(initialTravel || d.travel?.context);
+      const savedTravel = d.travel?.context;
+      setTravel(initialTravel ? {
+        ...initialTravel,
+        templateVersion: savedTravel?.templateVersion || d.travel?.templateVersion || initialTravel.templateVersion,
+      } : savedTravel);
       setEvidence({ ...emptyTravelEvidence, ...d.travel?.evidence });
       setTravelTitles(d.travel?.titles || []);
       setEditorNotes(d.travel?.editorNotes || "");
@@ -112,17 +117,21 @@ export default function WritingStudio({ initialKeyword = "", initialTopic, initi
       ? [`${k} 해결 방법과 꼭 확인할 사항`, `${k} 막막할 때 확인할 순서와 실제 팁`, `${k} 실수 줄이는 방법, 단계별 정리`]
       : [`${k} 핵심 정보와 꼭 알아둘 내용`, `${k} 일정·비용·조건 한 번에 정리`, `${k} 처음 알아보는 사람을 위한 안내`];
   }, [keyword, purpose]);
-  const addPhotos = async (files: FileList | null) => {
+  const addPhotos = async (files: FileList | File[] | null, caption = "") => {
     if (!files) return;
     setBusy(true);
     const selectedFiles = Array.from(files).slice(0, 12 - photos.length);
-    const added = await Promise.all(selectedFiles.map(async (file, index) => ({
-      id: `${Date.now()}-${index}-${Math.random()}`,
-      src: await compressPhoto(file),
-      caption: "",
-    })));
-    setPhotos(old => [...old, ...added.filter(photo => photo.src)]);
-    setBusy(false);
+    try {
+      const added = await Promise.all(selectedFiles.map(async (file, index) => ({
+        id: `${Date.now()}-${index}-${Math.random()}`,
+        src: await compressPhoto(file),
+        caption,
+      })));
+      setPhotos(old => [...old, ...added.filter(photo => photo.src)].slice(0, 12));
+      return added.some(photo => Boolean(photo.src));
+    } finally {
+      setBusy(false);
+    }
   };
   const movePhoto = (i: number, delta: number) => setPhotos(old => {
     const next = [...old], j = i + delta;
@@ -135,7 +144,7 @@ export default function WritingStudio({ initialKeyword = "", initialTopic, initi
     if (status === "발행 완료" && (!travel || !isNaverPostUrl(evidence.publishedUrl))) return;
     const travelData = travel ? {
       context: travel, evidence, titles: travelTitles, editorNotes, promptVersion: travelPromptVersion,
-      templateVersion: travelPromptVersion, ctaVariant: travel.group === "reservation" ? evidence.structure : travel.group,
+      templateVersion: travel.templateVersion ?? travelPromptVersion, ctaVariant: travel.group === "reservation" ? evidence.structure : travel.group,
       approvedOn: status !== "원고 작성" ? today() : null,
     } : undefined;
     const data = { travel: travelData, keyword, title, category, purpose, date, notes, tips, photoMeta: photos.map(({ id, caption }) => ({ id, caption })), draft };
@@ -271,7 +280,10 @@ export default function WritingStudio({ initialKeyword = "", initialTopic, initi
         {issues.map((issue) => <p key={issue} className="text-xs text-rose-700">{issue}</p>)}
       </details>}
       <textarea aria-label={travel ? "직접 경험 메모" : "경험과 자료"} value={notes} onChange={e=>{setNotes(e.target.value);setReviewed(false);}} rows={9} placeholder="예: 어디를 방문했는지, 왜 선택했는지, 실제로 어땠는지, 독자에게 알려주고 싶은 점을 자유롭게 적어주세요." className="w-full rounded-xl border p-4 text-sm leading-7"/>
-      <div className="rounded-xl border border-dashed p-4"><h4 className="text-sm font-semibold">사진 첨부 (최대 12장)</h4><input type="file" accept="image/*" multiple disabled={busy||photos.length>=12} onChange={e=>{void addPhotos(e.target.files);e.currentTarget.value="";}} className="mt-3 w-full text-xs"/>{photos.map((p,i)=><div key={p.id} className="mt-3 flex items-center gap-3 border-t pt-3"><img src={p.src} alt="" className="h-16 w-16 rounded-lg object-cover"/><div className="min-w-0 flex-1"><input value={p.caption} onChange={e=>setPhotos(old=>old.map((x,j)=>j===i?{...x,caption:e.target.value}:x))} placeholder="선택: 사진 설명" className="w-full rounded border p-2 text-xs"/><div className="mt-2 flex gap-3 text-xs"><button onClick={()=>movePhoto(i,-1)} disabled={!i}>위로</button><button onClick={()=>movePhoto(i,1)} disabled={i===photos.length-1}>아래로</button><button onClick={()=>setPhotos(old=>old.filter((_,j)=>j!==i))} className="text-rose-700">삭제</button></div></div></div>)}</div>
+      <div className="rounded-xl border border-dashed p-4"><h4 className="text-sm font-semibold">사진 첨부 (최대 12장)</h4><input type="file" accept="image/*" multiple disabled={busy||photos.length>=12} onChange={e=>{void addPhotos(e.target.files);e.currentTarget.value="";}} className="mt-3 w-full text-xs"/>{initialTravel?.destinationId && <TripPhotoPicker key={initialTravel.destinationId} destinationId={initialTravel.destinationId} disabled={busy || photos.length >= 12} onAdd={async photo => {
+        const caption = photo.source === "공식 자료" ? `공식 자료 · ${photo.sourceUrl} · 이용 근거 ${photo.permission}` : "직접 촬영";
+        if (!await addPhotos([photo.file], caption)) throw new Error("Photo could not be processed");
+      }} />}{photos.map((p,i)=><div key={p.id} className="mt-3 flex items-center gap-3 border-t pt-3"><img src={p.src} alt="" className="h-16 w-16 rounded-lg object-cover"/><div className="min-w-0 flex-1"><input value={p.caption} onChange={e=>setPhotos(old=>old.map((x,j)=>j===i?{...x,caption:e.target.value}:x))} placeholder="선택: 사진 설명" className="w-full rounded border p-2 text-xs"/><div className="mt-2 flex gap-3 text-xs"><button onClick={()=>movePhoto(i,-1)} disabled={!i}>위로</button><button onClick={()=>movePhoto(i,1)} disabled={i===photos.length-1}>아래로</button><button onClick={()=>setPhotos(old=>old.filter((_,j)=>j!==i))} className="text-rose-700">삭제</button></div></div></div>)}</div>
       <button onClick={()=>setShowTips(v=>!v)} className="text-xs font-semibold text-[#665174]">{showTips?"▾":"▸"} 이번 글 작성 팁 (선택)</button>{showTips&&<textarea value={tips} onChange={e=>setTips(e.target.value)} rows={3} placeholder="이번 글에만 적용할 요청사항" className="w-full rounded-xl border p-3 text-sm"/>}
       <div className="flex flex-wrap gap-2"><button onClick={()=>setStep(1)} disabled={generating} className="rounded-xl border px-4 py-3 text-sm disabled:opacity-50">← 이전</button><button onClick={()=>void sendToChatGPT()} disabled={generating || !keyword.trim() || (!travel && !notes.trim())} className="rounded-xl border border-[#665174] px-4 py-3 text-sm font-semibold text-[#665174] disabled:opacity-50">ChatGPT로 보내기</button>{!travel && <button onClick={()=>void generateWithGemini()} disabled={generating || !keyword.trim() || !notes.trim()} className="rounded-xl border border-[#4285F4] px-4 py-3 text-sm font-semibold text-[#3367D6] disabled:opacity-50">Gemini로 작성</button>}<button onClick={()=>void generateDraft()} disabled={generating || !keyword.trim() || (travel ? issues.length > 0 : !notes.trim())} className="rounded-xl bg-[#665174] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{generating ? "AI가 원고를 작성하고 있어요..." : "OpenAI API로 작성"}</button></div>{externalStatus && <p role="status" className="rounded-lg bg-[#F5F1F6] p-3 text-xs leading-5 text-[#665174]">{externalStatus}</p>}{externalPrompt && <textarea readOnly value={externalPrompt} rows={8} className="w-full rounded-xl border p-3 text-xs leading-5" onFocus={e=>e.currentTarget.select()}/>}
       {generationError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs leading-5 text-rose-700">{generationError}</p>}
@@ -288,9 +300,10 @@ export default function WritingStudio({ initialKeyword = "", initialTopic, initi
         <label className="flex gap-2"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)}/>본문의 출처, 날짜, 가격과 객실 조건, 경험 표현, 링크 및 광고 표시를 확인했어요.</label>
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer">발행 성과 기록</summary>
-          {([["clicks", "링크 클릭"], ["bookings", "예약"], ["revenue", "확정 수익과 통화"]] as const).map(([field, label]) => <label key={field} className="mt-2 block">
-            {label}<input className="ml-2 rounded border p-1" value={evidence[field]} onChange={(event) => updateEvidence({ [field]: event.target.value })}/>
+          {([["impressions", "링크 노출"], ["clicks", "링크 클릭"], ["bookings", "예약"], ["revenue", "확정 수익과 통화 (금액 통화코드)"]] as const).map(([field, label]) => <label key={field} className="mt-2 block">
+            {label}<input className="ml-2 rounded border p-1" value={evidence[field] ?? ""} onChange={(event) => updateEvidence({ [field]: event.target.value })}/>
           </label>)}
+          <PerformanceSummary evidence={evidence} />
         </details>
       </div>}
       {travel && <div className="mt-4 space-y-2 rounded-lg border p-3 text-xs">
@@ -304,4 +317,12 @@ export default function WritingStudio({ initialKeyword = "", initialTopic, initi
       <div className="mt-5 flex flex-wrap gap-2"><button onClick={()=>save("원고 작성")} className="rounded-xl border px-4 py-3 text-sm">임시 저장</button><button onClick={()=>save("발행 준비")} disabled={Boolean(travel && (!reviewed || approvalIssues.length))} className="rounded-xl bg-[#665174] px-4 py-3 text-sm text-white disabled:opacity-40">발행 준비 저장</button><button onClick={()=>navigator.clipboard?.writeText(draft)} className="rounded-xl border px-4 py-3 text-sm">본문 복사</button><a href="https://blog.naver.com/" target="_blank" rel="noreferrer" className="rounded-xl border px-4 py-3 text-sm">네이버 블로그 열기</a></div>
     </div>}
   </section>;
+}
+
+function PerformanceSummary({ evidence }: { evidence: TravelEvidence }) {
+  const { ctr, epc } = travelPerformance(evidence);
+  return <p className="mt-2">
+    CTR {ctr === undefined ? "미집계" : `${(ctr * 100).toFixed(2)}%`} · EPC {epc ? `${epc.amount.toFixed(2)} ${epc.currency}` : "미집계"}
+    <span className="mt-1 block">같은 기간의 실제 노출과 클릭을 입력하세요. EPC는 확정 수익을 클릭으로 나눈 값이에요.</span>
+  </p>;
 }

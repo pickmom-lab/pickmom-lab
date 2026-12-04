@@ -1,5 +1,12 @@
 export const travelPromptVersion = "pickmom-trip-1";
 
+const productRules = {
+  숙소: "객실 정원, 아동 기준, 침대와 소파베드, 욕실 구조, 사진 출처를 확인하세요.",
+  풀빌라: "한 객실과 복수 객실을 비교할 때 실제 수용 인원, 침실·욕실 수, 함께 쓰는 공간과 동일 조건의 총액을 확인하세요.",
+  골프: "골프장명, 티타임, 그린피·캐디피·카트비와 이동을 확인하고 직접 라운딩한 내용만 후기로 쓰세요.",
+  투어: "집결지, 소요 시간, 아동 제한, 포함·불포함 항목과 취소 조건을 확인하세요.",
+};
+
 export const travelStrategies = {
   information: "첫 문단에서 검색 질문에 바로 답하고, 필요한 일정·방법·제약을 구체적으로 설명하세요.",
   comparison: "동일 날짜와 인원(아동 나이 포함), 세금, 포함사항, 취소 조건일 때만 총액을 비교하고 선택 기준과 장단점을 설명하세요. 조건이 다르면 차이를 밝히고 가격 우열을 결론 내리지 마세요.",
@@ -14,6 +21,9 @@ export const reservationStructures = {
 
 export type TravelContext = {
   contentId: string;
+  destinationId?: string;
+  templateVersion?: string;
+  asset?: keyof typeof productRules;
   group: keyof typeof travelStrategies;
   brief: string;
   related: { id: string; title: string }[];
@@ -30,6 +40,7 @@ export type TravelEvidence = {
   affiliateUrl: string;
   structure: keyof typeof reservationStructures;
   placement: string;
+  impressions?: string;
   clicks: string;
   bookings: string;
   revenue: string;
@@ -39,8 +50,21 @@ export type TravelEvidence = {
 export const emptyTravelEvidence: TravelEvidence = {
   officialUrl: "", officialFacts: "", otaUrl: "", otaFacts: "", checkedOn: "",
   mapping: "", payment: "", affiliateUrl: "", structure: "conditions",
-  placement: "조건 안내 직후", clicks: "", bookings: "", revenue: "", publishedUrl: "",
+  placement: "조건 안내 직후", impressions: "", clicks: "", bookings: "", revenue: "", publishedUrl: "",
 };
+
+export function travelPerformance(evidence: TravelEvidence) {
+  const count = (value = "") => /^\d+$/.test(value.trim()) ? Number(value.trim()) : undefined;
+  const impressions = count(evidence.impressions);
+  const clicks = count(evidence.clicks);
+  const bookings = count(evidence.bookings);
+  const revenue = evidence.revenue.trim().match(/^(\d+(?:\.\d+)?)\s+([A-Z]{3})$/);
+  return {
+    ctr: impressions && clicks !== undefined && clicks <= impressions ? clicks / impressions : undefined,
+    bookings,
+    epc: clicks && revenue ? { amount: Number(revenue[1]) / clicks, currency: revenue[2] } : undefined,
+  };
+}
 
 export function validTravelUrl(value: string) {
   try {
@@ -72,10 +96,12 @@ export function travelWritingPrompt(travel: TravelContext, evidence: TravelEvide
   const source = (url: string, facts: string) => validTravelUrl(url) && facts.trim() && evidence.checkedOn
     ? [url, evidence.checkedOn, facts.trim()].join(" / ") : "확인 자료 없음";
   return [
-    "PICKMOM TRIP " + travelPromptVersion,
+    "PICKMOM TRIP " + (travel.templateVersion ?? travelPromptVersion),
+    "공통 작성 규칙: 자연스러운 했어요체, 짧은 모바일 문단, 확인된 사실과 자료 출처, 제휴 표시를 지키세요.",
     "아래 기획 정보는 조사할 질문이며 사실 또는 실제 경험의 증거가 아닙니다.",
     travel.brief,
     travelStrategies[travel.group],
+    travel.asset ? productRules[travel.asset] : "",
     travel.group === "reservation" ? "예약 구조: " + reservationStructures[evidence.structure] + ". 가격 우선은 확인된 총액과 조건부터, 조건 해결은 정원·아동 나이·취소 조건부터, 대안 비교는 비교 가능한 대안과 차이부터 시작하세요." : "",
     "공식 자료: " + source(evidence.officialUrl, evidence.officialFacts),
     "예약 사이트 자료: " + source(evidence.otaUrl, evidence.otaFacts),
