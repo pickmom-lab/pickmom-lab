@@ -32,16 +32,40 @@ export const nhaTrangTopics = [
   [0, "나트랑과 푸꾸옥 가족여행 비교", "comparison"],
   [0, "나트랑 가족여행 시기 고르는 법", "information"],
   [1, "나트랑 리조트 중심 일정과 시내 일정 비교", "comparison"],
-  [2, "나트랑 항공권 수하물과 변경 조건", "information"],
+  [2, "나트랑 가족 항공권 예약 전 아동 수하물과 변경 조건", "reservation"],
   [3, "알마 리조트 객실별 샤워 공간 확인", "information"],
   [3, "알마 리조트 취소·변경 조건 체크", "reservation"],
   [3, "대가족 객실 여러 개 예약 전 요청 사항", "reservation"],
-  [3, "나트랑 가족 숙소 조식 포함 조건 비교", "comparison"],
+  [3, "알마 리조트 데이패스 예약 전 워터파크·점심 포함 조건", "reservation"],
   [3, "알마 리조트 오션뷰 예약 전 확인 사항", "reservation"],
   [3, "나트랑 가족 리조트 시설 비교 기준", "comparison"],
   [4, "나트랑 골프장 위치와 이동 시간 비교", "comparison"],
-  [4, "아이 동반 나트랑 현지 투어 선택 기준", "comparison"],
+  [4, "알마 리조트 키즈 클래스 예약 전 연령과 프로그램별 신청 조건", "reservation"],
   [5, "나트랑 통신과 결제 준비", "information"],
   [5, "골프백과 아이 짐 체크리스트", "information"],
-  [6, "나트랑 리조트와 시내를 오가는 방법", "information"],
+  [6, "알마 리조트 조식 포함 패키지 예약 전 깜란 공항 왕복 픽업 조건", "reservation"],
 ] as const;
+
+export const nhaTrangEditorialUpdates: Record<string, {
+  prior: string; keyword: string; note: string; evidence?: { title: string; url: string }[];
+}> = {
+  "studio-19": {
+    prior: "나트랑 항공권 수하물과 변경 조건", keyword: "나트랑 가족 항공권 아동 수하물 변경 조건",
+    note: "예약할 항공편의 아동 무료 수하물, 유모차 규정과 취소·변경 조건을 항공사와 운임별로 확인하세요.",
+  },
+  "studio-23": {
+    prior: "나트랑 가족 숙소 조식 포함 조건 비교", keyword: "알마 리조트 데이패스 워터파크 점심 예약",
+    note: "숙박 없이 이용하는 데이패스의 방문일 조건과 점심 또는 식음 크레딧, 아동 포함 조건을 예약 전에 확인하세요.",
+    evidence: [{ title: "알마 리조트 공식 데이패스 안내", url: "https://www.alma-resort.com/alma-day-pass/" }],
+  },
+  "studio-27": {
+    prior: "아이 동반 나트랑 현지 투어 선택 기준", keyword: "알마 리조트 키즈 클래스 연령 쿠키 피자 예약",
+    note: "일반 키즈클럽 이용과 별도로 신청하는 쿠키·피자 등 클래스의 대상 연령, 요일, 신청 마감을 확인하세요.",
+    evidence: [{ title: "알마 리조트 공식 키즈클럽·클래스 안내", url: "https://experiences.alma-resort.com/recreation/kids-club/" }],
+  },
+  "studio-30": {
+    prior: "나트랑 리조트와 시내를 오가는 방법", keyword: "알마 리조트 조식 공항 왕복 픽업 패키지",
+    note: "조식 포함 객실이라는 이유로 모든 요금제에 차량이 포함된다고 가정하지 말고, 선택한 패키지의 왕복 픽업, 인원과 예약 방법을 확인하세요.",
+    evidence: [{ title: "알마 리조트 공식 패키지 안내", url: "https://www.alma-resort.com/alma-signature-packages/" }],
+  },
+};

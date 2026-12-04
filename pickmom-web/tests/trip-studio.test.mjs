@@ -23,6 +23,14 @@ test("the Hawaii campaign fills 30 slots using the existing ratio and excludes c
   assert.ok(selectEditorialBatch([...candidates, completed], mix).topics.every(topic => topic.title !== completed.title));
 });
 
+test("the original Nha Trang stages keep their distribution and fill the same editorial mix", () => {
+  const groups = { reservation: "예약형", information: "정보형", comparison: "비교형" };
+  const candidates = nhaTrangTopics.map(([stage, title, key], index) => ({ id: String(index), title, stage, kind: groups[key], status: "아이디어", owner: { id: "나트랑" } }));
+  const plan = selectEditorialBatch(candidates, { 예약형: 3, 정보형: 3, 비교형: 2 });
+  assert.equal(plan.topics.length, 30);
+  assert.deepEqual(plan.picked, { 예약형: 11, 정보형: 11, 비교형: 8 });
+});
+
 test("an unstaged travel topic can join the appropriate preparation step", () => {
   assert.equal(inferPreparationStage("와이키키 호텔 객실 정원"), 3);
   assert.equal(inferPreparationStage("와이키키 공항 셔틀"), 6);

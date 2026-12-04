@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { TemplateSettings } from "../components/travel-template";
 import TripDashboard from "../components/trip-dashboard";
 import { listDestinations, nhaTrang, type TripDestination } from "../components/trip-photo-library";
-import { nhaTrangTopics, travelStages } from "../components/nha-trang-plan";
+import { nhaTrangEditorialUpdates, nhaTrangTopics, travelStages } from "../components/nha-trang-plan";
 import { validTravelUrl } from "../components/travel-writing";
 import { buildEvidenceTopics, inferPreparationStage, keywordTopicKey, topicKey, travelSearchSubject, type SearchSignal, type TopicSource } from "./travel-topic-evidence";
 import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "./hawaii-topic-plan";
@@ -27,10 +27,15 @@ const studioSeed: Series = {
   title: "나트랑 여행시리즈",
   region: nhaTrang.region,
   destinationId: nhaTrang.id,
-  topics: nhaTrangTopics.map(([stage, title, kind], index) => ({
-    id: `studio-${index + 1}`, title, kind: authoringKinds[kind], status: "예정",
-    stage: travelStages[stage], priority: index < 15, note: "실제 경험과 공식 자료를 구분하고 객실명, 비용, 골프장명은 확인 후 기록하세요.",
-  })),
+  topics: nhaTrangTopics.map(([stage, title, kind], index) => {
+    const id = `studio-${index + 1}`;
+    const details = nhaTrangEditorialUpdates[id];
+    return {
+      id, title, kind: authoringKinds[kind], status: "예정", stage: travelStages[stage], priority: index < 15,
+      note: details?.note ?? "실제 경험과 공식 자료를 구분하고 객실명, 비용, 골프장명은 확인 후 기록하세요.",
+      keyword: details?.keyword, evidence: details?.evidence,
+    };
+  }),
 };
 const initial: Workspace = {
   activeId: studioSeed.id,
@@ -88,6 +93,12 @@ export default function IndependentTravelSeries() {
         const old = JSON.parse(saved) as Workspace;
         const seeded = old.removedSeed || old.series.some(item => item.id === studioSeed.id) ? old.series : [studioSeed, ...old.series];
         const next = { ...old, series: seeded.map(series => {
+          if (series.id === studioSeed.id) return { ...series, topics: series.topics.map(topic => {
+            const update = nhaTrangEditorialUpdates[topic.id];
+            if (!update || update.prior !== topic.title || topic.edited || topic.status === "완료") return topic;
+            const revised = studioSeed.topics.find(item => item.id === topic.id);
+            return revised ? { ...topic, title: revised.title, kind: revised.kind, note: revised.note, keyword: revised.keyword, evidence: revised.evidence } : topic;
+          }) };
           const regional = buildHawaiiPlaceTopics(series.region, series.signals);
           if (!series.trip || !regional.some(topic => !series.topics.some(existing => existing.id === topic.id))) return series;
           const retained = series.topics.filter(topic => !topic.generated || topic.status === "완료" || topic.priority || topic.edited);
