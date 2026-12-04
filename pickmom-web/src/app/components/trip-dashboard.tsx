@@ -5,8 +5,7 @@ import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
 import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, saveDestinations, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
-import { companions, defaultMix, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
-import { editorialReferences, selectEditorialBatch } from "../travel-series/editorial-batch";
+import { companions, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
@@ -18,15 +17,15 @@ type Props = {
   onWrite: (destination: TripDestination, topicId: string) => void;
   onPlan: (destination: TripDestination, stage?: number, addTopic?: boolean) => void;
   onManageSeries: () => void;
-  onCreatePlan: (destination: TripDestination, trip: Trip) => boolean;
+  onCreatePlan: (destination: TripDestination, trip: Trip, linkedGroup?: boolean) => boolean;
   onDeletePlan: (destination: TripDestination) => boolean;
   activityFor: (destination: TripDestination) => string;
   onSaveActivity: (destination: TripDestination, details: string) => boolean;
   researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; canRefresh: boolean; pending: boolean };
-  onRefreshResearch: (destination: TripDestination) => void;
+  onRefreshResearch: (destination: TripDestination, linkedGroup: boolean) => void;
 };
 
-const tabs = ["개요", "글감", "30편 제안", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
+const tabs = ["개요", "글감", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
 type Section = typeof tabs[number];
 const field = "min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
 const secondary = "rounded-xl border border-blue-100 bg-white px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50";
@@ -223,7 +222,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
             return;
           }
         }
-        if (!topicsFor(parent).length && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: "", season: "" })) {
+        if (!topicsFor(parent).length && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: "", season: "" }, true)) {
           setError("하위 지역 글감은 저장했지만 상위 여행지의 전체 글감을 저장하지 못했어요.");
           return;
         }
@@ -274,6 +273,10 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const visibleProjects = filterProjectId ? projects.filter(item => item.id === filterProjectId) : projects;
   const allTopics = projects.flatMap(owner => topicsFor(owner).map(topic => ({ ...topic, owner })));
   const topics = filterProjectId ? allTopics.filter(topic => topic.owner.id === filterProjectId) : allTopics;
+  const topicGroups = stage === undefined
+    ? [...travelStages.map((label, index) => ({ label, entries: topics.filter(topic => topic.stage === index) })),
+      { label: "단계 미지정", entries: topics.filter(topic => topic.stage === undefined) }]
+    : [{ label: travelStages[stage], entries: topics.filter(topic => topic.stage === stage) }];
   const published = projects.reduce((total, item) => total + publishedFor(item), 0);
   const planned = topics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작");
   const isNhaTrang = selected?.id === nhaTrang.id;
@@ -283,7 +286,6 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const localProjects = selected ? childrenOf(selected) : [];
   const researchProjects = visibleProjects.filter(item => researchFor(item).canRefresh);
   const researching = researchProjects.some(item => researchFor(item).pending);
-  const editorial = section === "30편 제안" ? selectEditorialBatch(topics, defaultMix) : undefined;
   const parentProject = selected && !countryProject
     ? destinations.find(item => item.id === selected.parentId) ?? destinations.find(item => item.country === selected.country && item.scope === "country")
     : undefined;
@@ -475,7 +477,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           <button className={secondary + " mt-3"} onClick={() => setSection("글감")}>전체 글감 보기</button>
         </Panel>}
       </>}
-      {section === "글감" && <Panel title={stage === undefined ? "글감 목록" : travelStages[stage]}>
+      {section === "글감" && <Panel title={stage === undefined ? `글감 목록 · ${topics.length}편` : `${travelStages[stage]} · ${topics.filter(topic => topic.stage === stage).length}편`}>
         {projects.length > 1 && <div className="mb-4 flex flex-wrap gap-2" aria-label="글감 지역 선택">
           <button className={!filterProjectId ? primary : secondary} onClick={() => setFilterProjectId("")}>모든 지역</button>
           {projects.map(item => <button key={item.id} className={filterProjectId === item.id ? primary : secondary} onClick={() => setFilterProjectId(item.id)}>
@@ -491,13 +493,17 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           <button className={primary} onClick={() => onPlan(visibleProjects.length === 1 ? visibleProjects[0] : selected, stage, projects.length > 1)}>
             {projects.length > 1 ? `${visibleProjects.length === 1 && visibleProjects[0].id !== selected.id ? visibleProjects[0].region : selected.region + " 공통"} 글감 추가` : "글감 기획"}
           </button>
-          {researchProjects.length > 0 && <button type="button" disabled={researching} className={secondary + " disabled:opacity-50"} onClick={() => researchProjects.forEach(onRefreshResearch)}>{researching ? "검색어 확인 중…" : "검색어로 글감 다시 조사"}</button>}
+          {researchProjects.length > 0 && <button type="button" disabled={researching} className={secondary + " disabled:opacity-50"} onClick={() => researchProjects.forEach(item => onRefreshResearch(item, Boolean(item.parentId) || childrenOf(item).length > 0))}>{researching ? "검색어 확인 중…" : "검색어로 글감 다시 조사"}</button>}
         </div>
-        <ul className="divide-y">{topics.filter(topic => stage === undefined || topic.stage === stage).map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+        {topicGroups.filter(group => group.entries.length).map(group => <section key={group.label} aria-label={group.label} className="mt-4 rounded-xl border border-slate-200 px-3">
+          {stage === undefined && <h4 className="flex items-center justify-between border-b border-slate-200 py-3 text-sm font-semibold">
+            <span>{group.label}</span><span className="text-xs font-normal text-slate-600">{group.entries.length}편</span>
+          </h4>}
+          <ul className="divide-y">{group.entries.map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-xs text-blue-800">
               {projects.length > 1 && <span className={`rounded-full border px-2 py-0.5 ${travelStyle(topic.owner.region).chip}`}>{topic.owner.region}{topic.owner.id === selected.id ? " 공통" : ""}</span>}
-              <span>{topic.status}{topic.evidence?.length ? " · 공식 자료" : ""}</span>
+              <span>{topic.kind} · {topic.status}{topic.evidence?.length ? " · 공식 자료" : ""}</span>
             </div>
             <p className="mt-1 text-sm font-medium">{topic.title}</p>
             {topic.search ? <p className="mt-1 text-xs text-slate-600">
@@ -510,32 +516,14 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
             </div>}
           </div>
           <button className={secondary} onClick={() => onWrite(topic.owner, topic.id)}>글감 열기</button>
-        </li>)}</ul>
-        {!topics.some(topic => stage === undefined || topic.stage === stage) && <p className="text-sm text-[#665174]">아직 등록된 글감이 없어요.</p>}
+          </li>)}</ul>
+        </section>)}
+        {!topicGroups.some(group => group.entries.length) && <p className="text-sm text-[#665174]">아직 등록된 글감이 없어요.</p>}
       </Panel>}
       {section === "여행 기록" && <Panel title="여행 기록">
         {isNhaTrang && <p className="whitespace-pre-line text-sm leading-7">{nhaTrangExperience}</p>}
         <TripActivity key={"activity/" + selected.id} value={activityFor(selected)} onSave={details => onSaveActivity(selected, details)} />
         <TripNotes key={"notes/" + selected.id} destination={selected} />
-      </Panel>}
-      {editorial && <Panel title="30편 발행 후보">
-        <p className="text-sm text-slate-700">예약형 {editorial.picked.예약형}/{editorial.targets.예약형}편 · 정보형 {editorial.picked.정보형}/{editorial.targets.정보형}편 · 비교형 {editorial.picked.비교형}/{editorial.targets.비교형}편</p>
-        <details className="mt-3 text-sm text-slate-700">
-          <summary className="cursor-pointer font-medium text-blue-900">제목을 고른 기준과 참고한 블로그</summary>
-          <p className="mt-2">지역·상품 이름과 객실 정원, 포함 혜택, 이동·예약 조건처럼 한 글에서 해결할 질문을 연결했어요. 공개 제목 분석은 2026년 12월 4일 기준이에요.</p>
-          <ul className="mt-2 space-y-1">{editorialReferences.map(source => <li key={source.id}>
-            <a className="underline" href={source.url} target="_blank" rel="noreferrer">{source.id}</a> · {source.scope} {source.count.toLocaleString("ko-KR")}편
-          </li>)}</ul>
-        </details>
-        {editorial.topics.length < 30 && <p className="mt-2 text-sm text-slate-600">현재 중복과 발행 완료 글을 제외하고 {editorial.topics.length}편을 골랐어요. 글감을 추가하거나 다시 조사하면 이 목록에 반영돼요.</p>}
-        <ol className="mt-3 divide-y divide-slate-100">
-          {editorial.topics.map((topic, index) => <li key={topic.id} className="py-3">
-            <p className="text-xs text-blue-900">{topic.owner.region} · {topic.kind}</p>
-            <button type="button" className="mt-1 text-left text-sm font-medium hover:underline" onClick={() => onWrite(topic.owner, topic.id)}>{index + 1}. {topic.title}</button>
-            {(topic.search || topic.keyword) && <p className="mt-1 text-xs text-slate-600">{topic.search?.provider === "naver" ? "네이버 연관검색어" : topic.search ? "Google 검색 제안" : "기획 키워드"} · {topic.search?.keyword ?? topic.keyword}</p>}
-            {!!topic.evidence?.length && <ul className="mt-1 flex flex-wrap gap-2">{topic.evidence.map(source => <li key={source.url}><a className="text-xs text-blue-800 underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul>}
-          </li>)}
-        </ol>
       </Panel>}
       {section === "사진 보관함" && <>
         <TripLibrary key={selected.id} fixedDestination={selected} />

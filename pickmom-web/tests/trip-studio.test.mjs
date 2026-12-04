@@ -3,10 +3,21 @@ import test from "node:test";
 import { destinationId, nhaTrang } from "../src/app/components/trip-photo-library.ts";
 import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-plan.ts";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, suggestedRegions } from "../src/app/components/trip-geography.ts";
-import { buildPartyRoomTopics, partyComposition } from "../src/app/travel-series/travel-plan.ts";
+import { buildPartyRoomTopics, buildTravelDecisionTopics, partyComposition } from "../src/app/travel-series/travel-plan.ts";
 import { buildEvidenceTopics, inferPreparationStage, topicIntent } from "../src/app/travel-series/travel-topic-evidence.ts";
 import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "../src/app/travel-series/hawaii-topic-plan.ts";
 import { editorialTargets, selectEditorialBatch } from "../src/app/travel-series/editorial-batch.ts";
+
+test("the local planning pool can fill thirty distinct questions across seven stages", () => {
+  const trip = { region: "푸꾸옥", hotel: "", details: "아이와 키즈 프로그램", season: "", travelers: ["아이랑"] };
+  const candidates = buildTravelDecisionTopics(trip).map(topic => ({
+    ...topic, stage: travelStages.indexOf(topic.stage), owner: { id: trip.region },
+  }));
+  const plan = selectEditorialBatch(candidates, { 예약형: 3, 정보형: 3, 비교형: 2 });
+  assert.deepEqual(plan.picked, { 예약형: 11, 정보형: 11, 비교형: 8 });
+  assert.equal(new Set(plan.topics.map(topic => topic.title)).size, 30);
+  assert.deepEqual([...new Set(plan.topics.map(topic => topic.stage))], [0, 1, 2, 3, 4, 5, 6]);
+});
 
 test("the Hawaii campaign fills 30 slots using the existing ratio and excludes copies", () => {
   const mix = { 예약형: 3, 정보형: 3, 비교형: 2 };

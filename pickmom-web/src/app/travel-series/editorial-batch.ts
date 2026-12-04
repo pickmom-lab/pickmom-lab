@@ -9,13 +9,6 @@ export const editorialTitleRules = [
   "제목만 바꾼 동일 질문과 일반적인 '추천·후기·준비물' 반복을 피하세요. 참고 제목은 문장 구조만 활용하세요.",
 ];
 
-export const editorialReferences = [
-  { id: "dongi0508", scope: "카테고리 49", count: 3833, url: "https://blog.naver.com/PostList.nhn?blogId=dongi0508&categoryNo=49&parentCategoryNo=49" },
-  { id: "trip-mom", scope: "공개 글", count: 909, url: "https://blog.naver.com/trip-mom" },
-  { id: "foxyland96", scope: "공개 글", count: 2154, url: "https://m.blog.naver.com/PostList.naver?blogId=foxyland96&tab=1" },
-  { id: "mojji486_", scope: "공개 글", count: 2385, url: "https://blog.naver.com/mojji486_" },
-];
-
 const kinds: Kind[] = ["예약형", "정보형", "비교형"];
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
