@@ -12,10 +12,10 @@ import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
 import { buildPartyRoomTopics, buildTravelDecisionTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
 import { editorialTargets, selectEditorialBatch } from "./editorial-batch";
-type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[] };
+type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; queueBatch?: number; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ResearchSource = { url: string; title: string };
 type Series = { id: string; title: string; region: string; topics: Topic[]; trip?: Trip; destinationId?: string; sources?: ResearchSource[]; signals?: SearchSignal[] };
-type Workspace = { series: Series[]; activeId: string; removedSeed?: boolean; activityNotes?: Record<string, string> };
+type Workspace = { series: Series[]; activeId: string; removedSeed?: boolean; queueBatch?: number; activityNotes?: Record<string, string> };
 
 function projectActivity(workspace: Workspace, destinationId: string) {
   return workspace.activityNotes?.[destinationId] ??
@@ -79,7 +79,7 @@ function refreshPhuQuocTopics(seriesId: string, existing: Topic[], signals: Sear
       return { ...prior, reviewFocus: prior.title === topic.title ? topic.reviewFocus : undefined,
         search: prior.title === topic.title ? topic.search ?? search : prior.search };
     }
-    return { ...topic, search: topic.search ?? search };
+    return { ...topic, queueBatch: prior.queueBatch, search: topic.search ?? search };
   }), ...preserved];
 }
 
@@ -238,16 +238,17 @@ export default function IndependentTravelSeries() {
   function setTopicsQueued(ids: string[], priority: boolean) {
     const current = currentWorkspace.current;
     const pending = new Set(ids);
+    const queueBatch = (current.queueBatch ?? 0) + 1;
     const series = current.series.map(entry => {
       const topics = entry.topics.map(topic => {
         const id = entry.id + "/" + topic.id;
         if (!pending.has(id) || topic.status === "완료") return topic;
         pending.delete(id);
-        return { ...topic, priority };
+        return { ...topic, priority, queueBatch: priority ? queueBatch : topic.queueBatch };
       });
       return topics.some((topic, index) => topic !== entry.topics[index]) ? { ...entry, topics } : entry;
     });
-    return ids.length > 0 && pending.size === 0 && save({ ...current, series });
+    return ids.length > 0 && pending.size === 0 && save({ ...current, series, queueBatch: priority ? queueBatch : current.queueBatch });
   }
 
   function createDestinationPlan(destination: TripDestination, trip: Trip, linkedGroup = Boolean(destination.parentId)) {
@@ -452,7 +453,7 @@ export default function IndependentTravelSeries() {
       return;
     }
     const topic: Topic = { id: existing?.id || crypto.randomUUID(), title, kind, status: existing?.status || "예정", edited: true, keyword: existing?.keyword, search: existing?.search, evidence: existing?.evidence,
-      stage: String(values.get("stage") || "") || existing?.stage, priority: values.has("priority"), note: String(values.get("note")).trim() };
+      stage: String(values.get("stage") || "") || existing?.stage, priority: values.has("priority"), queueBatch: existing?.queueBatch, note: String(values.get("note")).trim() };
     if (updateTopics(existing ? topics.map((item) => item.id === existing.id ? topic : item) : [...topics, topic])) {
       setTopicForm(undefined);
       if (!existing) {
@@ -495,7 +496,7 @@ export default function IndependentTravelSeries() {
     <TripDashboard
       topicsFor={item => linked(item).flatMap(series => series.topics.map(topic => ({
         id: series.id + "/" + topic.id, title: topic.title, kind: topic.kind, intent: topic.note, reviewFocus: topic.reviewFocus, keyword: topic.keyword ?? hawaiiPlanningKeyword(topic.id), search: topic.search, evidence: topic.evidence,
-        stage: stageIndex(topic), status: topic.status === "완료" ? "발행 완료" : topic.priority ? "작성 예정" : "아이디어",
+        stage: stageIndex(topic), queueBatch: topic.queueBatch, status: topic.status === "완료" ? "발행 완료" : topic.priority ? "작성 예정" : "아이디어",
       })))}
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
       onCreatePlan={createDestinationPlan}
