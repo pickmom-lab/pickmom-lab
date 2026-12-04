@@ -13,7 +13,12 @@ import { buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, p
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ResearchSource = { url: string; title: string };
 type Series = { id: string; title: string; region: string; topics: Topic[]; trip?: Trip; destinationId?: string; sources?: ResearchSource[]; signals?: SearchSignal[] };
-type Workspace = { series: Series[]; activeId: string; removedSeed?: boolean };
+type Workspace = { series: Series[]; activeId: string; removedSeed?: boolean; activityNotes?: Record<string, string> };
+
+function projectActivity(workspace: Workspace, destinationId: string) {
+  return workspace.activityNotes?.[destinationId] ??
+    workspace.series.find(series => series.destinationId === destinationId && series.trip)?.trip?.details ?? "";
+}
 
 const storage = "pickmom-independent-travel-series-v1";
 const authoringKinds = { information: "정보형", comparison: "비교형", reservation: "예약형" } as const;
@@ -169,7 +174,10 @@ export default function IndependentTravelSeries() {
     const current = currentWorkspace.current;
     const initialTopics = mergeResearchTopics(topics, evidenceTopics(trip, []));
     const series: Series = { id: seriesId, title: destination.region + " 여행 글감", region: destination.region, destinationId: destination.id, trip, topics: initialTopics };
-    if (!save({ ...current, series: [series, ...current.series], activeId: seriesId })) return false;
+    if (!save({
+      ...current, series: [series, ...current.series], activeId: seriesId,
+      activityNotes: { ...current.activityNotes, [destination.id]: trip.details },
+    })) return false;
     void researchDestination(destination, seriesId, trip);
     return true;
   }
@@ -178,7 +186,9 @@ export default function IndependentTravelSeries() {
     const current = currentWorkspace.current;
     const remaining = current.series.filter(series => series.destinationId !== destination.id);
     const activeId = remaining.some(series => series.id === current.activeId) ? current.activeId : remaining[0]?.id ?? "";
-    if (!save({ ...current, series: remaining, activeId, removedSeed: current.removedSeed || destination.id === nhaTrang.id })) return false;
+    const activityNotes = { ...current.activityNotes };
+    delete activityNotes[destination.id];
+    if (!save({ ...current, series: remaining, activeId, activityNotes, removedSeed: current.removedSeed || destination.id === nhaTrang.id })) return false;
     try {
       localStorage.removeItem("pickmom-trip-notes/" + destination.id);
       for (const series of current.series.filter(item => item.destinationId === destination.id)) {
@@ -188,6 +198,16 @@ export default function IndependentTravelSeries() {
     } catch {
       return false;
     }
+  }
+
+  function saveProjectActivity(destination: TripDestination, text: string) {
+    const current = currentWorkspace.current;
+    const details = text.trim();
+    const activeSeries = current.series.find(series => series.destinationId === destination.id && series.trip);
+    const series = activeSeries?.trip ? current.series.map(entry =>
+      entry.id === activeSeries.id && entry.trip ? { ...entry, trip: { ...entry.trip, details } } : entry,
+    ) : current.series;
+    return save({ ...current, series, activityNotes: { ...current.activityNotes, [destination.id]: details } });
   }
 
   function evidenceTopics(trip: Trip, signals: SearchSignal[]) {
@@ -251,6 +271,10 @@ export default function IndependentTravelSeries() {
       const current = currentWorkspace.current;
       const target = current.series.find(item => item.id === id);
       if (!target) return;
+      if (projectActivity(current, destination.id) !== trip.details) {
+        updateStatus("여행 기록이 바뀌었어요. 새 기록을 반영하려면 글감을 다시 조사해 주세요.");
+        return;
+      }
       const signals = observed.length ? observed : (target.signals ?? []);
       const researched = evidenceTopics(trip, signals);
       const webTopics = sources.length ? (data?.topics ?? []).flatMap((topic): Topic[] => {
@@ -360,6 +384,8 @@ export default function IndependentTravelSeries() {
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
       onCreatePlan={createDestinationPlan}
       onDeletePlan={deleteDestinationPlan}
+      activityFor={item => projectActivity(workspace, item.id)}
+      onSaveActivity={saveProjectActivity}
       researchFor={item => ({
         message: researchStatus[item.id],
         sources: [...new Map(linked(item).flatMap(series => series.sources ?? []).map(source => [source.url, source])).values()],
@@ -368,8 +394,9 @@ export default function IndependentTravelSeries() {
       })}
       onRefreshResearch={item => {
         const series = linked(item).find(candidate => Boolean(candidate.trip));
-        if (series?.trip) void researchDestination(item, series.id, series.trip);
-        else if (buildHawaiiPlaceTopics(item.region).length) createDestinationPlan(item, { region: item.region, travelers: [], hotel: "", details: "", season: "" });
+        const details = projectActivity(currentWorkspace.current, item.id);
+        if (series?.trip) void researchDestination(item, series.id, { ...series.trip, details });
+        else if (buildHawaiiPlaceTopics(item.region).length) createDestinationPlan(item, { region: item.region, travelers: [], hotel: "", details, season: "" });
       }}
       onWrite={(item, id) => {
         for (const series of linked(item)) {

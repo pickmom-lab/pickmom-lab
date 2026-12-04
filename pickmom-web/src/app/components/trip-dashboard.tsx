@@ -19,6 +19,8 @@ type Props = {
   onManageSeries: () => void;
   onCreatePlan: (destination: TripDestination, trip: Trip) => boolean;
   onDeletePlan: (destination: TripDestination) => boolean;
+  activityFor: (destination: TripDestination) => string;
+  onSaveActivity: (destination: TripDestination, details: string) => boolean;
   researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; canRefresh: boolean; pending: boolean };
   onRefreshResearch: (destination: TripDestination) => void;
 };
@@ -77,7 +79,7 @@ function StageTopics({ topics, showRegion, onOpen }: {
   </ul>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, researchFor, onRefreshResearch }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor, onRefreshResearch }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [created, setCreated] = useState<TripDestination>();
@@ -511,7 +513,8 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       </Panel>}
       {section === "여행 기록" && <Panel title="여행 기록">
         {isNhaTrang && <p className="whitespace-pre-line text-sm leading-7">{nhaTrangExperience}</p>}
-        <TripNotes key={selected.id} destination={selected} />
+        <TripActivity key={"activity/" + selected.id} value={activityFor(selected)} onSave={details => onSaveActivity(selected, details)} />
+        <TripNotes key={"notes/" + selected.id} destination={selected} />
       </Panel>}
       {section === "사진 보관함" && <>
         <TripLibrary key={selected.id} fixedDestination={selected} />
@@ -541,6 +544,38 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         </li>)}</ul>
       </Panel>}
     </>}
+  </section>;
+}
+
+function TripActivity({ value, onSave }: { value: string; onSave: (details: string) => boolean }) {
+  const [draft, setDraft] = useState<string>();
+  const [message, setMessage] = useState("");
+
+  return <section className="mt-4 space-y-3 rounded-xl border border-blue-100 p-4" aria-label="관심 활동이나 직접 이용한 경험">
+    {draft === undefined ? <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">관심 활동이나 직접 이용한 경험</h4>
+        <button type="button" className={secondary} onClick={() => { setDraft(value); setMessage(""); }}>{value ? "수정" : "활동이나 경험 추가"}</button>
+      </div>
+      <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{value || "아직 입력한 활동이나 경험이 없어요."}</p>
+    </> : <form className="space-y-3" onSubmit={event => {
+      event.preventDefault();
+      if (!onSave(draft)) {
+        setMessage("변경 내용을 저장할 수 없어요. 다시 시도해 주세요.");
+        return;
+      }
+      setDraft(undefined);
+      setMessage("활동과 경험을 업데이트했어요.");
+    }}>
+      <label className="grid gap-2 text-sm font-semibold">관심 활동이나 직접 이용한 경험
+        <textarea className={field + " font-normal"} rows={5} maxLength={1500} value={draft} onChange={event => { setDraft(event.target.value); setMessage(""); }} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button className={primary} type="submit">저장</button>
+        <button className={secondary} type="button" onClick={() => { setDraft(undefined); setMessage(""); }}>취소</button>
+      </div>
+    </form>}
+    {message && <p role="status" className="text-sm">{message}</p>}
   </section>;
 }
 
