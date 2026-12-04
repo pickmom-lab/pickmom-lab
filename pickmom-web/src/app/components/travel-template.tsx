@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { TopicGroup } from "./travel-topic-intent";
 
 export type WritingTemplate = {
@@ -17,22 +17,23 @@ export const defaults: Record<TopicGroup, WritingTemplate> = Object.fromEntries(
   }]),
 ) as Record<TopicGroup, WritingTemplate>;
 
-const key = (group: TopicGroup) => "pickmom-travel-template-" + group;
+const key = (group: TopicGroup, scope?: string) => ["pickmom-travel-template", scope, group].filter(Boolean).join("-");
 
-export function readTemplate(group: TopicGroup): WritingTemplate {
+export function readTemplate(group: TopicGroup, scope?: string): WritingTemplate {
   try {
-    const history = JSON.parse(localStorage.getItem(key(group)) || "[]") as WritingTemplate[];
+    const history = JSON.parse(localStorage.getItem(key(group, scope)) || "[]") as WritingTemplate[];
     return history.at(-1) || defaults[group];
   } catch {
     return defaults[group];
   }
 }
 
-export function TemplateSettings() {
+export function TemplateSettings({ storageScope: scope, initiallyOpen = false }: { storageScope?: string; initiallyOpen?: boolean } = {}) {
   const [group, setGroup] = useState<TopicGroup>("reservation");
   const [draft, setDraft] = useState(() => defaults.reservation);
   const [status, setStatus] = useState("");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
+  useEffect(() => { if (initiallyOpen) setDraft(readTemplate("reservation", scope)); }, [initiallyOpen, scope]);
   const update = (patch: Partial<WritingTemplate>) => { setDraft((old) => ({ ...old, ...patch })); setStatus(""); };
   function save() {
     if (draft.min < 1 || draft.max < draft.min || draft.max > 10000 || draft.photos < 0 || draft.photos > 12 || draft.size < 10 || draft.size > 30 || draft.spacing < 0 || draft.spacing > 60 || !draft.font.trim() || !draft.disclosure.trim() || !draft.placement.trim()) {
@@ -40,21 +41,21 @@ export function TemplateSettings() {
       return;
     }
     try {
-      const history = JSON.parse(localStorage.getItem(key(group)) || "[]") as WritingTemplate[];
+      const history = JSON.parse(localStorage.getItem(key(group, scope)) || "[]") as WritingTemplate[];
       const next = { ...draft, version: group + "-" + crypto.randomUUID() };
-      localStorage.setItem(key(group), JSON.stringify([...history, next]));
+      localStorage.setItem(key(group, scope), JSON.stringify([...history, next]));
       setDraft(next);
       setStatus("새 버전을 저장했어요. 이후 선택하는 글에 적용돼요.");
     } catch {
       setStatus("브라우저에 템플릿을 저장하지 못했어요.");
     }
   }
-  return <details className="space-y-3 rounded-xl border bg-white p-4" onToggle={(event) => {
-    if (event.currentTarget.open && !open) { setDraft(readTemplate(group)); setOpen(true); }
+  return <details open={initiallyOpen || undefined} className="space-y-3 rounded-xl border bg-white p-4" onToggle={(event) => {
+    if (event.currentTarget.open && !open) { setDraft(readTemplate(group, scope)); setOpen(true); }
   }}>
     <summary className="cursor-pointer text-sm font-semibold text-[#493A54]">글 유형별 네이버 작성 템플릿</summary>
     <select aria-label="글 유형" className="rounded-lg border p-2 text-sm" value={group} onChange={(event) => {
-      const next = event.target.value as TopicGroup; setGroup(next); setDraft(readTemplate(next)); setStatus("");
+      const next = event.target.value as TopicGroup; setGroup(next); setDraft(readTemplate(next, scope)); setStatus("");
     }}><option value="reservation">예약형</option><option value="comparison">비교형</option><option value="information">정보형</option></select>
     <p className="text-xs text-[#665869]">예약형 1,800~2,400자와 사진 12장은 비교 실험을 위한 초기 기준이에요.</p>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
