@@ -15,6 +15,8 @@ type Props = {
   topicsFor: (destination: TripDestination) => DashboardTopic[];
   publishedFor: (destination: TripDestination) => number;
   onWrite: (destination: TripDestination, topicId: string) => void;
+  onSetQueued: (destination: TripDestination, topicId: string, queued: boolean) => boolean;
+  initialStage?: number;
   onPlan: (destination: TripDestination, stage?: number, addTopic?: boolean) => void;
   onManageSeries: () => void;
   onCreatePlan: (destination: TripDestination, trip: Trip, linkedGroup?: boolean) => boolean;
@@ -25,7 +27,7 @@ type Props = {
 
 };
 
-const tabs = ["개요", "글감", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
+const tabs = ["개요", "글감", "작성 대기", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
 type Section = typeof tabs[number];
 const field = "min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
 const secondary = "rounded-xl border border-blue-100 bg-white px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50";
@@ -79,15 +81,15 @@ function StageTopics({ topics, showRegion, onOpen }: {
   </ul>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQueued, initialStage, onPlan, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [created, setCreated] = useState<TripDestination>();
   const [createdAreas, setCreatedAreas] = useState<TripDestination[]>([]);
   const [parentDraft, setParentDraft] = useState<TripDestination>();
   const createdAction = useRef<HTMLButtonElement>(null);
-  const [section, setSection] = useState<Section>("개요");
-  const [stage, setStage] = useState<number>();
+  const [section, setSection] = useState<Section>(initialStage === undefined ? "개요" : "글감");
+  const [stage, setStage] = useState(initialStage);
   const [filterProjectId, setFilterProjectId] = useState("");
   const [country, setCountry] = useState("");
   const [region, setRegion] = useState("");
@@ -278,7 +280,11 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       { label: "단계 미지정", entries: topics.filter(topic => topic.stage === undefined) }]
     : [{ label: travelStages[stage], entries: topics.filter(topic => topic.stage === stage) }];
   const published = projects.reduce((total, item) => total + publishedFor(item), 0);
-  const planned = topics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작");
+  const planned = allTopics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작");
+
+  function setQueued(topic: ProjectTopic, queued: boolean) {
+    setError(onSetQueued(topic.owner, topic.id, queued) ? "" : "작성 대기 목록을 저장할 수 없어요. 다시 시도해 주세요.");
+  }
   const isNhaTrang = selected?.id === nhaTrang.id;
   const research = selected ? researchFor(selected) : undefined;
   const createdName = created?.scope === "country" ? `${created.country} 전체` : [created?.country, created?.region].filter(Boolean).join(" ");
@@ -459,7 +465,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
                     <span className="hidden text-xs text-slate-600 group-open:inline">접기</span>
                   </summary>
                   <StageTopics topics={entries} showRegion={projects.length > 1} onOpen={onWrite} />
-                  {entries.length > 0 && <button type="button" className="mx-4 mb-3 mt-1 text-xs font-medium text-blue-800 underline underline-offset-2" onClick={() => { setFilterProjectId(""); setStage(index); setSection("글감"); }}>이 단계 글감 관리</button>}
+                  <button type="button" className="mx-4 mb-3 mt-1 text-xs font-medium text-blue-800 underline underline-offset-2" onClick={() => { setFilterProjectId(""); setStage(index); setSection("글감"); }}>이 단계 글감 관리</button>
                 </details>
               </li>;
             })}
@@ -487,10 +493,11 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         {!!research?.sources.length && <details className="mb-3 text-sm text-blue-800"><summary>웹 조사 출처</summary>
           <ul className="mt-2 space-y-1">{research.sources.map(({ url, title }) => <li key={url}><a className="underline" href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
         </details>}
+        <p className="mb-3 text-sm text-slate-600">글감 앞의 체크박스를 선택하면 작성 대기 목록에 들어가요.</p>
         <div className="mb-4 flex flex-wrap gap-2">
           {stage !== undefined && <button className={secondary} onClick={() => setStage(undefined)}>전체 글감</button>}
-          <button className={primary} onClick={() => onPlan(visibleProjects.length === 1 ? visibleProjects[0] : selected, stage, projects.length > 1)}>
-            {projects.length > 1 ? `${visibleProjects.length === 1 && visibleProjects[0].id !== selected.id ? visibleProjects[0].region : selected.region + " 공통"} 글감 추가` : "글감 기획"}
+          <button className={primary} onClick={() => onPlan(visibleProjects.length === 1 ? visibleProjects[0] : selected, stage, stage !== undefined || projects.length > 1)}>
+            {stage !== undefined ? "이 단계에 글감 추가" : projects.length > 1 ? `${visibleProjects.length === 1 && visibleProjects[0].id !== selected.id ? visibleProjects[0].region : selected.region + " 공통"} 글감 추가` : "글감 기획"}
           </button>
 
         </div>
@@ -498,7 +505,13 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           {stage === undefined && <h4 className="flex items-center justify-between border-b border-slate-200 py-3 text-sm font-semibold">
             <span>{group.label}</span><span className="text-xs font-normal text-slate-600">{group.entries.length}편</span>
           </h4>}
-          <ul className="divide-y">{group.entries.map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+          <ul className="divide-y">{group.entries.map(topic => <li key={topic.id} className="flex items-start gap-3 py-3">
+          {topic.status === "발행 완료" ? <span aria-hidden="true" className="w-4 shrink-0" /> : <input
+            type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-blue-700"
+            aria-label={topic.title + " 작성 대기"}
+            checked={topic.status === "작성 예정" || topic.status === "작성 시작"}
+            onChange={event => setQueued(topic, event.target.checked)}
+          />}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-xs text-blue-800">
               {projects.length > 1 && <span className={`rounded-full border px-2 py-0.5 ${travelStyle(topic.owner.region).chip}`}>{topic.owner.region}{topic.owner.id === selected.id ? " 공통" : ""}</span>}
@@ -518,6 +531,19 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           </li>)}</ul>
         </section>)}
         {!topicGroups.some(group => group.entries.length) && <p className="text-sm text-[#665174]">아직 등록된 글감이 없어요.</p>}
+      </Panel>}
+      {section === "작성 대기" && <Panel title={`작성 대기 · ${planned.length}편`}>
+        {planned.length === 0 ? <p className="text-sm text-slate-600">글감 목록에서 작성할 글을 체크해 주세요.</p> :
+          <ul className="divide-y">
+            {planned.map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-blue-800">{[topic.owner.region, topic.stage === undefined ? undefined : travelStages[topic.stage], topic.kind].filter(Boolean).join(" · ")}</p>
+                <p className="mt-1 text-sm font-medium">{topic.title}</p>
+              </div>
+              <button type="button" className={secondary} onClick={() => onWrite(topic.owner, topic.id)}>글감 열기</button>
+              <button type="button" className={secondary} onClick={() => setQueued(topic, false)} aria-label={topic.title + " 대기에서 빼기"}>대기에서 빼기</button>
+            </li>)}
+          </ul>}
       </Panel>}
       {section === "여행 기록" && <Panel title="여행 기록">
         {isNhaTrang && <p className="whitespace-pre-line text-sm leading-7">{nhaTrangExperience}</p>}
