@@ -21,8 +21,8 @@ type Props = {
   onDeletePlan: (destination: TripDestination) => boolean;
   activityFor: (destination: TripDestination) => string;
   onSaveActivity: (destination: TripDestination, details: string) => boolean;
-  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; canRefresh: boolean; pending: boolean };
-  onRefreshResearch: (destination: TripDestination, linkedGroup: boolean) => void;
+  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[] };
+
 };
 
 const tabs = ["개요", "글감", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
@@ -79,7 +79,7 @@ function StageTopics({ topics, showRegion, onOpen }: {
   </ul>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor, onRefreshResearch }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [created, setCreated] = useState<TripDestination>();
@@ -284,8 +284,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const createdName = created?.scope === "country" ? `${created.country} 전체` : [created?.country, created?.region].filter(Boolean).join(" ");
   const countryProject = selected?.scope === "country";
   const localProjects = selected ? childrenOf(selected) : [];
-  const researchProjects = visibleProjects.filter(item => researchFor(item).canRefresh);
-  const researching = researchProjects.some(item => researchFor(item).pending);
+
   const parentProject = selected && !countryProject
     ? destinations.find(item => item.id === selected.parentId) ?? destinations.find(item => item.country === selected.country && item.scope === "country")
     : undefined;
@@ -493,7 +492,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           <button className={primary} onClick={() => onPlan(visibleProjects.length === 1 ? visibleProjects[0] : selected, stage, projects.length > 1)}>
             {projects.length > 1 ? `${visibleProjects.length === 1 && visibleProjects[0].id !== selected.id ? visibleProjects[0].region : selected.region + " 공통"} 글감 추가` : "글감 기획"}
           </button>
-          {researchProjects.length > 0 && <button type="button" disabled={researching} className={secondary + " disabled:opacity-50"} onClick={() => researchProjects.forEach(item => onRefreshResearch(item, Boolean(item.parentId) || childrenOf(item).length > 0))}>{researching ? "검색어 확인 중…" : "검색어로 글감 다시 조사"}</button>}
+
         </div>
         {topicGroups.filter(group => group.entries.length).map(group => <section key={group.label} aria-label={group.label} className="mt-4 rounded-xl border border-slate-200 px-3">
           {stage === undefined && <h4 className="flex items-center justify-between border-b border-slate-200 py-3 text-sm font-semibold">
