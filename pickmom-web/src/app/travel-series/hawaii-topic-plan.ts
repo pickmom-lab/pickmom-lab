@@ -72,10 +72,47 @@ const hawaiiPlan: Seed[] = [
 ];
 
 const plans: Record<string, Seed[]> = { 하와이: hawaiiPlan, 와이키키: waikikiPlan, 힐로: hiloPlan };
+const planningKeywords: Record<string, string> = {
+  "waikiki-airport": "와이키키 공항 이동 셔틀 버스 택시",
+  "waikiki-beach": "와이키키 아이와 물놀이 쿠히오 포트 드러시",
+  "waikiki-stay": "와이키키 숙소 위치 해변 쿠히오 애비뉴",
+  "waikiki-diamond": "와이키키 다이아몬드 헤드 입장 주차 예약",
+  "waikiki-hanauma": "하나우마 베이 와이키키 픽업 입장권",
+  "waikiki-surf": "와이키키 서핑 강습 아동 조건",
+  "waikiki-canoe": "와이키키 아웃리거 카누 가족 체험",
+  "waikiki-zoo": "와이키키 동물원 수족관 아이와 비교",
+  "waikiki-trolley": "와이키키 알라모아나 트롤리 버스",
+  "waikiki-pearl": "와이키키 진주만 USS 애리조나 예약",
+  "waikiki-north": "와이키키 노스쇼어 당일치기 렌터카 투어",
+  "waikiki-walk": "와이키키 해변 인터내셔널 마켓플레이스 도보",
+  "waikiki-safety": "와이키키 해변 파도 입수 안전",
+  "hilo-airport": "힐로 코나 공항 빅아일랜드 일정 비교",
+  "hilo-rental": "힐로 공항 렌터카 픽업 늦은 도착",
+  "hilo-base": "힐로 숙소 볼케이노 마을 비교",
+  "hilo-volcano": "힐로 화산 국립공원 당일치기 동선",
+  "hilo-volcano-fees": "하와이 화산 국립공원 입장료 차량 패스",
+  "hilo-eruption": "힐로 킬라우에아 분화 공원 통제",
+  "hilo-waterfalls": "힐로 레인보우 폭포 아카카 폭포 비교",
+  "hilo-market": "힐로 파머스마켓 큰 장 운영일",
+  "hilo-gardens": "릴리우오칼라니 정원 바니안 드라이브 산책",
+  "hilo-rain": "힐로 비 오는 날 이밀로아 박물관",
+  "hilo-snorkel": "힐로 리처드슨 비치 물놀이",
+  "hilo-hamakua": "힐로 하마쿠아 해안 반나절 일정",
+  "hilo-restday": "힐로 늦은 도착 시내 장보기",
+  "hawaii-islands": "하와이 첫 여행 와이키키 힐로 비교",
+  "hawaii-order": "와이키키 힐로 여행 순서 숙박일",
+  "hawaii-transfer": "호놀룰루 힐로 섬 이동 항공권 수하물",
+  "hawaii-cars": "하와이 와이키키 힐로 렌터카 비교",
+  "hawaii-packing": "하와이 해변 화산 국립공원 준비물",
+};
+
+export function hawaiiPlanningKeyword(topicId: string) {
+  return topicId.startsWith("evidence-place-") ? planningKeywords[topicId.slice("evidence-place-".length)] : undefined;
+}
 
 export function buildHawaiiPlaceTopics(region: string, signals: SearchSignal[] = []) {
   return (plans[region.trim()] ?? []).map(([id, kind, stage, title, note, matcher, evidence]) => {
     const search = signals.find(signal => matcher.test(signal.keyword));
-    return { id: "evidence-place-" + id, title, kind, stage, status: "예정" as const, note, evidence, search, keyword: search?.keyword };
+    return { id: "evidence-place-" + id, title, kind, stage, status: "예정" as const, note, evidence, search, keyword: search?.keyword ?? planningKeywords[id] };
   });
 }

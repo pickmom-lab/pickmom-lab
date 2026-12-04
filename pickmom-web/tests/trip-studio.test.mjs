@@ -4,8 +4,16 @@ import { destinationId, nhaTrang } from "../src/app/components/trip-photo-librar
 import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-plan.ts";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, suggestedRegions } from "../src/app/components/trip-geography.ts";
 import { buildPartyRoomTopics, partyComposition } from "../src/app/travel-series/travel-plan.ts";
-import { buildEvidenceTopics, topicIntent } from "../src/app/travel-series/travel-topic-evidence.ts";
-import { buildHawaiiPlaceTopics } from "../src/app/travel-series/hawaii-topic-plan.ts";
+import { buildEvidenceTopics, inferPreparationStage, topicIntent } from "../src/app/travel-series/travel-topic-evidence.ts";
+import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "../src/app/travel-series/hawaii-topic-plan.ts";
+
+test("an unstaged travel topic can join the appropriate preparation step", () => {
+  assert.equal(inferPreparationStage("와이키키 호텔 객실 정원"), 3);
+  assert.equal(inferPreparationStage("와이키키 공항 셔틀"), 6);
+  assert.equal(inferPreparationStage("호놀룰루에서 힐로로 가는 항공권"), 2);
+  assert.equal(inferPreparationStage("제목 없는 메모"), undefined);
+  assert.equal(hawaiiPlanningKeyword("evidence-place-hilo-rental"), "힐로 공항 렌터카 픽업 늦은 도착");
+});
 
 test("Hawaii common and regional queues carry distinct sourced topics without invented demand", () => {
   const common = buildHawaiiPlaceTopics("하와이");

@@ -58,6 +58,17 @@ export function topicIntent(value: string): Intent | undefined {
   if (/공항.*(?:이동|셔틀|픽업)|airport.*(?:shuttle|transfer)/i.test(value)) return "transport";
 }
 
+export function inferPreparationStage(title: string, keyword?: string) {
+  const text = title + " " + (keyword ?? "");
+  if (/여행지\s*(?:선택|고르기|비교)|(?:어느\s*섬|어느\s*지역)|어디가\s*좋|갈지.*갈지/.test(text)) return 0;
+  if (/여행\s*예산|경비|숙박일.*배분|여행\s*시기|며칠|[1-9]\s*박\s*[1-9]\s*일/.test(text)) return 1;
+  if (/항공권|직항|발권|공항\s*환승|수하물\s*연결/.test(text)) return 2;
+  if (/준비물|출발\s*전|여행자\s*보험|여권|이심|eSIM|옷차림/i.test(text)) return 5;
+  if (/공항.*(?:버스|셔틀|픽업|이동)|대중교통|트롤리|시내\s*버스|렌터카.*(?:픽업|인수)|장보기|시장/.test(text)) return 6;
+  if (/객실|숙소|호텔|리조트피|조식|스위트|풀빌라/.test(text)) return 3;
+  if (/서핑|스노클|폭포|액티비티|키즈\s*클럽|골프|국립공원|입장권|수족관|동물원/.test(text)) return 4;
+}
+
 type TopicInput = { title: string; id?: string; keyword?: string };
 
 export function keywordTopicKey(topic: TopicInput) {

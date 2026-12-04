@@ -10,6 +10,7 @@ import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseT
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
 type DashboardTopic = { id: string; title: string; status: string; stage?: number; intent: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
+type ProjectTopic = DashboardTopic & { owner: TripDestination };
 type Props = {
   topicsFor: (destination: TripDestination) => DashboardTopic[];
   publishedFor: (destination: TripDestination) => number;
@@ -29,12 +30,51 @@ const secondary = "rounded-xl border border-blue-100 bg-white px-3 py-2 text-sm 
 const primary = "rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-50";
 const activeDestinationKey = "pickmom-trip-studio-active";
 type CountryCandidate = { country: string; label: string };
+const travelStyles: Record<string, { hero: string; chip: string; card: string; milestone: string; description?: string }> = {
+  와이키키: {
+    hero: "from-[#082748] via-[#075985] to-[#0788a0]",
+    chip: "border-sky-200 bg-sky-50 text-sky-950 hover:bg-sky-100",
+    card: "border-sky-200 bg-sky-50/70", milestone: "bg-sky-800",
+    description: "오아후 해변 · 시내 교통 · 가족 체험",
+  },
+  힐로: {
+    hero: "from-[#082f2a] via-[#11583e] to-[#34805a]",
+    chip: "border-emerald-200 bg-emerald-50 text-emerald-950 hover:bg-emerald-100",
+    card: "border-emerald-200 bg-emerald-50/70", milestone: "bg-emerald-900",
+    description: "빅아일랜드 동쪽 · 폭포 · 화산 국립공원",
+  },
+};
+const defaultTravelStyle = {
+  hero: "from-[#081e45] via-[#123e85] to-[#126fc4]",
+  chip: "border-blue-100 bg-white text-blue-900 hover:bg-blue-50",
+  card: "border-blue-100 bg-blue-50/40", milestone: "bg-blue-800",
+};
+const travelStyle = (region?: string) => region && travelStyles[region] ? travelStyles[region] : defaultTravelStyle;
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm md:p-6">
     <h3 className="mb-4 text-lg font-semibold tracking-tight text-slate-900">{title}</h3>
     {children}
   </section>;
+}
+
+function StageTopics({ topics, showRegion, onOpen }: {
+  topics: ProjectTopic[];
+  showRegion: boolean;
+  onOpen: Props["onWrite"];
+}) {
+  if (!topics.length) return <p className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600">아직 등록된 글감이 없어요.</p>;
+  return <ul className="divide-y divide-slate-100 border-t border-slate-200">
+    {topics.map(topic => <li key={topic.id} className="px-4 py-2.5">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        {showRegion && <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${travelStyle(topic.owner.region).chip}`}>{topic.owner.region}</span>}
+        <button type="button" className="text-left text-sm font-medium leading-6 text-slate-900 hover:underline focus-visible:underline" onClick={() => onOpen(topic.owner, topic.id)}>{topic.title}</button>
+      </div>
+      {topic.search ? <p className="mt-1 text-xs leading-5 text-slate-600">{topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}</p>
+        : topic.keyword && topic.keyword !== topic.title ? <p className="mt-1 text-xs leading-5 text-slate-600">기획 키워드 · {topic.keyword}</p>
+        : !!topic.evidence?.length && <p className="mt-1 text-xs text-slate-600">공식 자료 기반</p>}
+    </li>)}
+  </ul>;
 }
 
 export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, researchFor, onRefreshResearch }: Props) {
@@ -243,9 +283,11 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const parentProject = selected && !countryProject
     ? destinations.find(item => item.id === selected.parentId) ?? destinations.find(item => item.country === selected.country && item.scope === "country")
     : undefined;
+  const activeStyle = selected ? travelStyles[selected.region] : undefined;
+  const unclassified = allTopics.filter(topic => topic.stage === undefined);
 
   return <section className="mx-auto max-w-6xl space-y-5 pb-8" aria-label="PICKMOM TRIP STUDIO">
-    <header className="overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#081e45] via-[#123e85] to-[#126fc4] px-6 py-9 text-white shadow-lg shadow-blue-950/10 md:px-10 md:py-12">
+    <header className={`overflow-hidden rounded-[2rem] bg-gradient-to-br px-6 py-9 text-white shadow-lg shadow-blue-950/10 md:px-10 md:py-12 ${(activeStyle ?? defaultTravelStyle).hero}`}>
       <p className="text-sm font-semibold tracking-[0.16em] text-sky-200">PICKMOM TRIP STUDIO</p>
       {selected && <button className="mt-5 block text-sm text-sky-100 underline underline-offset-4" onClick={() => {
         sessionStorage.removeItem(activeDestinationKey);
@@ -253,7 +295,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       }}>모든 여행지</button>}
       {parentProject && <button className="mt-2 block text-sm text-sky-100 underline underline-offset-4" onClick={() => open(parentProject)}>{parentProject.scope === "country" ? parentProject.country + " 전체" : parentProject.region} 프로젝트</button>}
       <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-5xl">{selected ? (countryProject ? `${selected.country} 전체` : `${selected.country} ${selected.region}`) : "여행 콘텐츠 현황"}</h2>
-      <p className="mt-4 max-w-lg text-sm leading-6 text-sky-100">{selected ? (isNhaTrang ? "알마 리조트 · 골프 · 가족여행" : "여행 기록과 글감을 한곳에서 관리하세요.") : "여행지별로 글감을 모으고, 사진과 기록을 연결하세요."}</p>
+      <p className="mt-4 max-w-lg text-sm leading-6 text-white/90">{selected ? activeStyle?.description ?? (isNhaTrang ? "알마 리조트 · 골프 · 가족여행" : "여행 기록과 글감을 한곳에서 관리하세요.") : "여행지별로 글감을 모으고, 사진과 기록을 연결하세요."}</p>
     </header>
     {error && <p className="rounded-lg border border-rose-200 bg-white p-3 text-sm text-rose-800" role="status">{error}</p>}
     {!selected ? <>
@@ -349,7 +391,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       {section === "개요" && <>
         <Panel title="하위 여행지">
           <div className="flex flex-wrap gap-2">
-            {localProjects.map(item => <button key={item.id} className={secondary} onClick={() => open(item)}>{item.region} · 글감 {topicsFor(item).length}편</button>)}
+            {localProjects.map(item => <button key={item.id} className={`rounded-xl border px-3 py-2 text-sm font-medium ${travelStyle(item.region).chip}`} onClick={() => open(item)}>{item.region} · 글감 {topicsFor(item).length}편</button>)}
             <button className={primary} onClick={() => {
               sessionStorage.removeItem(activeDestinationKey);
               setSelected(undefined);
@@ -374,8 +416,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map(item => {
               const regionTopics = topicsFor(item);
-              return <div key={item.id} className="rounded-xl border border-blue-100 bg-blue-50/40 p-3">
+              return <div key={item.id} className={`rounded-xl border p-3 ${travelStyle(item.region).card}`}>
                 <p className="text-sm font-semibold">{item.id === selected.id ? `${item.region} 공통` : item.region}</p>
+                {travelStyles[item.region]?.description && <p className="mt-1 text-xs text-slate-600">{travelStyles[item.region].description}</p>}
                 {regionTopics.length ? <ul className="mt-2 space-y-2 text-sm leading-5 text-slate-700">
                   {regionTopics.slice(0, 2).map(topic => <li key={topic.id}><button type="button" className="text-left hover:underline" onClick={() => onWrite(item, topic.id)}>{topic.title}</button></li>)}
                 </ul> : <p className="mt-2 text-xs text-slate-600">아직 추가된 공통 글감이 없어요.</p>}
@@ -385,13 +428,28 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           <button type="button" className={secondary + " mt-3"} onClick={() => { setFilterProjectId(""); setSection("글감"); }}>통합 글감 전체 보기</button>
         </Panel>}
         <Panel title="여행 준비 7단계">
-          <ol className="grid gap-2 sm:grid-cols-2">
-            {travelStages.map((label, index) => <li key={label}>
-              <button className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#E9E2EC] px-4 py-3 text-left text-sm hover:bg-[#F7F2FA]" onClick={() => { setFilterProjectId(""); setStage(index); setSection("글감"); }}>
-                <span>{index + 1}. {label}</span><span className="text-[#665174]">{allTopics.filter(topic => topic.stage === index).length}편</span>
-              </button>
-            </li>)}
+          <ol aria-label="여행 준비 순서" className="ml-4 border-l-2 border-slate-200">
+            {travelStages.map((label, index) => {
+              const entries = allTopics.filter(topic => topic.stage === index);
+              return <li key={label} className="relative pb-3 pl-6 last:pb-0">
+                <span aria-hidden="true" className={`absolute -left-[17px] top-2 grid h-8 w-8 place-items-center rounded-full text-sm font-semibold text-white ring-4 ring-white ${travelStyle(selected.region).milestone}`}>{index + 1}</span>
+                <details open={entries.length > 0} className="group rounded-xl border border-slate-200 bg-white">
+                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-4 py-3 text-sm focus-visible:outline-2 focus-visible:outline-blue-700 [&::-webkit-details-marker]:hidden">
+                    <span className="font-semibold">{label}</span>
+                    <span className="ml-auto text-slate-600">{entries.length}편</span>
+                    <span className="text-xs text-slate-600 group-open:hidden">펼치기</span>
+                    <span className="hidden text-xs text-slate-600 group-open:inline">접기</span>
+                  </summary>
+                  <StageTopics topics={entries} showRegion={projects.length > 1} onOpen={onWrite} />
+                  {entries.length > 0 && <button type="button" className="mx-4 mb-3 mt-1 text-xs font-medium text-blue-800 underline underline-offset-2" onClick={() => { setFilterProjectId(""); setStage(index); setSection("글감"); }}>이 단계 글감 관리</button>}
+                </details>
+              </li>;
+            })}
           </ol>
+          {unclassified.length > 0 && <details className="ml-4 mt-4 rounded-xl border border-slate-200">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium">단계 미지정 · {unclassified.length}편</summary>
+            <StageTopics topics={unclassified} showRegion={projects.length > 1} onOpen={onWrite} />
+          </details>}
         </Panel>
         {planned.length > 0 && <Panel title="우선 작성할 글">
           <ol className="divide-y">{planned.slice(0, 3).map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
@@ -420,7 +478,10 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         </div>
         <ul className="divide-y">{topics.filter(topic => stage === undefined || topic.stage === stage).map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-blue-800">{projects.length > 1 ? `${topic.owner.region}${topic.owner.id === selected.id ? " 공통" : ""} · ` : ""}{topic.status}{topic.evidence?.length ? " · 공식 자료" : ""}</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-blue-800">
+              {projects.length > 1 && <span className={`rounded-full border px-2 py-0.5 ${travelStyle(topic.owner.region).chip}`}>{topic.owner.region}{topic.owner.id === selected.id ? " 공통" : ""}</span>}
+              <span>{topic.status}{topic.evidence?.length ? " · 공식 자료" : ""}</span>
+            </div>
             <p className="mt-1 text-sm font-medium">{topic.title}</p>
             {topic.search ? <p className="mt-1 text-xs text-slate-600">
               {topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}

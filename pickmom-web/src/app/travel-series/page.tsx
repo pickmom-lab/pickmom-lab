@@ -6,8 +6,8 @@ import TripDashboard from "../components/trip-dashboard";
 import { listDestinations, nhaTrang, type TripDestination } from "../components/trip-photo-library";
 import { nhaTrangTopics, travelStages } from "../components/nha-trang-plan";
 import { validTravelUrl } from "../components/travel-writing";
-import { buildEvidenceTopics, keywordTopicKey, topicKey, travelSearchSubject, type SearchSignal, type TopicSource } from "./travel-topic-evidence";
-import { buildHawaiiPlaceTopics } from "./hawaii-topic-plan";
+import { buildEvidenceTopics, inferPreparationStage, keywordTopicKey, topicKey, travelSearchSubject, type SearchSignal, type TopicSource } from "./travel-topic-evidence";
+import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "./hawaii-topic-plan";
 
 import { buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
@@ -36,7 +36,8 @@ function stageIndex(topic: Topic) {
   const exact = travelStages.findIndex(stage => stage === topic.stage);
   if (exact >= 0) return exact;
   const aliases: Record<string, number> = { "여행 시기·예산": 1, "항공·이동": 2, "숙소 선택": 3, "일정·현지 체험": 4, "출발 준비": 5 };
-  return topic.stage ? aliases[topic.stage] : undefined;
+  if (topic.stage === "항공·이동" || topic.stage === "일정·현지 체험") return inferPreparationStage(topic.title, topic.keyword) ?? aliases[topic.stage];
+  return (topic.stage ? aliases[topic.stage] : undefined) ?? inferPreparationStage(topic.title, topic.keyword);
 }
 const panel = "rounded-2xl border border-[#e6dfe9] bg-white";
 const field = "mt-1 w-full rounded-lg border border-[#d8cedd] bg-white px-3 py-2.5 text-sm";
@@ -353,7 +354,7 @@ export default function IndependentTravelSeries() {
   if (studio) return <main className="min-h-screen bg-[#f1f6fc] px-4 py-6 text-slate-900 sm:px-7 sm:py-10">
     <TripDashboard
       topicsFor={item => linked(item).flatMap(series => series.topics.map(topic => ({
-        id: series.id + "/" + topic.id, title: topic.title, intent: topic.note, keyword: topic.keyword, search: topic.search, evidence: topic.evidence,
+        id: series.id + "/" + topic.id, title: topic.title, intent: topic.note, keyword: topic.keyword ?? hawaiiPlanningKeyword(topic.id), search: topic.search, evidence: topic.evidence,
         stage: stageIndex(topic), status: topic.status === "완료" ? "발행 완료" : topic.priority ? "작성 예정" : "아이디어",
       })))}
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
