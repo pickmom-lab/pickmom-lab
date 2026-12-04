@@ -2,50 +2,91 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { TemplateSettings } from "../components/travel-template";
+import TripDashboard from "../components/trip-dashboard";
+import { nhaTrang, type TripDestination } from "../components/trip-photo-library";
+import { nhaTrangTopics, travelStages } from "../components/nha-trang-plan";
 
-type Kind = "예약형" | "비교형" | "정보형";
-type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string };
-type Series = { id: string; title: string; region: string; topics: Topic[] };
+import { buildTravelPlan, companions, defaultMix, kinds, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
+type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; priority?: boolean };
+type Series = { id: string; title: string; region: string; topics: Topic[]; trip?: Trip; destinationId?: string };
 type Workspace = { series: Series[]; activeId: string };
-const kinds: Kind[] = ["예약형", "비교형", "정보형"];
+
 const storage = "pickmom-independent-travel-series-v1";
-const initial: Workspace = {
-  activeId: "alma-series",
-  series: [{ id: "alma-series", region: "나트랑", title: "알마 리조트 가족여행", topics: [
-    { id: "alma-four", title: "알마 리조트 4인 가족 객실 예약 전 확인할 조건", kind: "예약형", status: "예정", note: "4인은 여행 일행의 인원입니다. 실제 예약 정원과 아동 나이 조건을 공식 자료에서 확인합니다." },
-    { id: "alma-comparison", title: "알마 리조트 4인과 6인 가족 객실 선택 기준", kind: "비교형", status: "예정", note: "침실 수, 침대 구성, 아동 기준을 동일 조건으로 비교합니다." },
-    { id: "alma-six", title: "알마 리조트 6인 가족 객실 예약 전 확인할 조건", kind: "예약형", status: "예정", note: "공식 객실명과 예약 상품명을 대조하고 인원별 조건을 확인합니다." },
-    { id: "alma-family", title: "알마 리조트 아이와 가기 전 확인할 시설과 이용 조건", kind: "정보형", status: "예정", note: "키즈클럽, 수영장, 이동 동선을 공식 안내에서 확인합니다." },
-  ] }],
+const authoringKinds = { information: "정보형", comparison: "비교형", reservation: "예약형" } as const;
+const studioSeed: Series = {
+  id: "studio-nha-trang",
+  title: "나트랑 여행시리즈",
+  region: nhaTrang.region,
+  destinationId: nhaTrang.id,
+  topics: nhaTrangTopics.map(([stage, title, kind], index) => ({
+    id: `studio-${index + 1}`, title, kind: authoringKinds[kind], status: "예정",
+    stage: travelStages[stage], priority: index < 15, note: "실제 경험과 공식 자료를 구분하고 객실명, 비용, 골프장명은 확인 후 기록하세요.",
+  })),
 };
+const initial: Workspace = {
+  activeId: studioSeed.id,
+  series: [studioSeed],
+};
+
+function stageIndex(topic: Topic) {
+  const exact = travelStages.findIndex(stage => stage === topic.stage);
+  if (exact >= 0) return exact;
+  const aliases: Record<string, number> = { "여행 시기·예산": 1, "항공·이동": 2, "숙소 선택": 3, "일정·현지 체험": 4, "출발 준비": 5 };
+  return topic.stage ? aliases[topic.stage] : undefined;
+}
 const panel = "rounded-2xl border border-[#e6dfe9] bg-white";
 const field = "mt-1 w-full rounded-lg border border-[#d8cedd] bg-white px-3 py-2.5 text-sm";
 const primary = "rounded-lg bg-[#604773] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#4e375f]";
 const secondary = "rounded-lg border border-[#d8cedd] px-3 py-2.5 text-sm font-medium text-[#604773] hover:bg-[#f6f1f8] disabled:opacity-35";
+
+function MixFields({ mix, setMix }: { mix: Mix; setMix: (mix: Mix) => void }) {
+  const total = kinds.reduce((sum, kind) => sum + mix[kind], 0);
+  return <fieldset className="rounded-xl border border-[#e6dfe9] p-3">
+    <legend className="px-1 text-sm font-semibold">글 유형별 목표 편수</legend>
+    <div className="grid grid-cols-3 gap-2 sm:gap-3">
+      {kinds.map((kind) => <label key={kind} className="text-sm">{kind}<input type="number" min={0} max={6} step={1} className={field} value={mix[kind]}
+        onChange={(event) => setMix({ ...mix, [kind]: Math.max(0, Math.min(6, Math.trunc(Number(event.target.value) || 0))) })} />
+        <span className="mt-1 block text-xs text-[#6e6175]">{total ? Math.round(mix[kind] * 100 / total) : 0}%</span></label>)}
+    </div>
+    <p className="mt-2 text-xs text-[#6e6175]">총 {total}편 · 유형별 최대 6편</p>
+  </fieldset>;
+}
 
 export default function IndependentTravelSeries() {
   const [workspace, setWorkspace] = useState(initial);
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState("");
   const [view, setView] = useState<"series" | "templates">("series");
+  const [studio, setStudio] = useState(true);
+  const [project, setProject] = useState<TripDestination>();
+  const [projectStage, setProjectStage] = useState<number>();
   const [seriesForm, setSeriesForm] = useState(false);
+  const [travelers, setTravelers] = useState<Companion[]>([]);
+  const [newMix, setNewMix] = useState<Mix>(defaultMix);
+  const [ratioOpen, setRatioOpen] = useState(false);
+  const [ratio, setRatio] = useState<Mix>(defaultMix);
   const [topicForm, setTopicForm] = useState<"new" | Topic>();
   const [filter, setFilter] = useState<"전체" | Topic["status"]>("전체");
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storage);
-      if (saved) setWorkspace(JSON.parse(saved) as Workspace);
+      if (saved) {
+        const old = JSON.parse(saved) as Workspace;
+        setWorkspace(old.series.some(item => item.id === studioSeed.id) ? old : { ...old, series: [studioSeed, ...old.series] });
+      }
     } catch {
       setNotice("저장된 연재를 불러오지 못했어요.");
     }
     setReady(true);
   }, []);
 
-  const active = workspace.series.find((item) => item.id === workspace.activeId);
-  const count = workspace.series.reduce((sum, item) => sum + item.topics.length, 0);
-  const completed = workspace.series.reduce((sum, item) => sum + item.topics.filter((topic) => topic.status === "완료").length, 0);
+  const visibleSeries = project ? workspace.series.filter(item => item.destinationId === project.id) : workspace.series;
+  const active = visibleSeries.find((item) => item.id === workspace.activeId);
+  const count = visibleSeries.reduce((sum, item) => sum + item.topics.length, 0);
+  const completed = visibleSeries.reduce((sum, item) => sum + item.topics.filter((topic) => topic.status === "완료").length, 0);
   const topics = active?.topics || [];
+  const plannedMix = Object.fromEntries(kinds.map((kind) => [kind, topics.filter((topic) => topic.kind === kind).length])) as Mix;
   const visible = filter === "전체" ? topics : topics.filter((topic) => topic.status === filter);
 
   function save(next: Workspace) {
@@ -68,11 +109,22 @@ export default function IndependentTravelSeries() {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     const title = String(values.get("title")).trim();
-    const region = String(values.get("region")).trim();
+    const region = project?.region ?? String(values.get("region")).trim();
     if (!title || !region) return;
-    const series = { id: crypto.randomUUID(), title, region, topics: [] };
+    if (kinds.every((kind) => newMix[kind] === 0)) {
+      setNotice("글 유형의 편수를 한 편 이상 지정해 주세요.");
+      return;
+    }
+    const trip: Trip = {
+      region, travelers, season: String(values.get("season") || "").trim(),
+      hotel: String(values.get("hotel") || "").trim(), details: String(values.get("details") || "").trim(),
+    };
+    const series: Series = { id: crypto.randomUUID(), title, region, trip, destinationId: project?.id, topics: buildTravelPlan(trip, newMix) };
     if (save({ series: [series, ...workspace.series], activeId: series.id })) {
       setSeriesForm(false);
+      setTravelers([]);
+      setNewMix(defaultMix);
+      setRatioOpen(false);
       setTopicForm(undefined);
       setFilter("전체");
     }
@@ -89,10 +141,31 @@ export default function IndependentTravelSeries() {
       setNotice("이 시리즈에 같은 제목의 글감이 있어요.");
       return;
     }
-    const topic: Topic = { id: existing?.id || crypto.randomUUID(), title, kind, status: existing?.status || "예정", note: String(values.get("note")).trim() };
+    const topic: Topic = { id: existing?.id || crypto.randomUUID(), title, kind, status: existing?.status || "예정",
+      stage: String(values.get("stage") || "") || existing?.stage, priority: values.has("priority"), note: String(values.get("note")).trim() };
     if (updateTopics(existing ? topics.map((item) => item.id === existing.id ? topic : item) : [...topics, topic])) {
       setTopicForm(undefined);
       if (!existing) setFilter("전체");
+    }
+  }
+
+  function applyRatio(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!active?.trip) return;
+    const preserved = topics.filter((topic) => !topic.generated || topic.status === "완료");
+    const preservedCounts = Object.fromEntries(kinds.map((kind) => [kind, preserved.filter((topic) => topic.kind === kind).length])) as Mix;
+    if (kinds.some((kind) => ratio[kind] < preservedCounts[kind]) || kinds.every((kind) => ratio[kind] === 0)) {
+      setNotice("직접 추가·수정했거나 완료한 글감의 편수 이상으로 지정해 주세요.");
+      return;
+    }
+    const remaining = Object.fromEntries(kinds.map((kind) => [kind, ratio[kind] - preservedCounts[kind]])) as Mix;
+    const planned = buildTravelPlan(active.trip, remaining, new Set(preserved.map((topic) => topic.id)));
+    const plannedById = new Map(planned.map((topic) => [topic.id, topic]));
+    const retained = topics.filter((topic) => preserved.includes(topic) || plannedById.has(topic.id));
+    const known = new Set(retained.map((topic) => topic.id));
+    if (updateTopics(preserved.length ? [...retained, ...planned.filter((topic) => !known.has(topic.id))] : planned)) {
+      setRatioOpen(false);
+      setFilter("전체");
     }
   }
 
@@ -105,10 +178,50 @@ export default function IndependentTravelSeries() {
   }
 
   const edited = topicForm && topicForm !== "new" ? topicForm : undefined;
+  const linked = (item: TripDestination) => workspace.series.filter(series => series.destinationId === item.id);
+  if (studio) return <main className="min-h-screen bg-[#f7f4f8] px-4 py-6 text-[#292330] sm:px-7 sm:py-10">
+    <TripDashboard
+      topicsFor={item => linked(item).flatMap(series => series.topics.map(topic => ({
+        id: series.id + "/" + topic.id, title: topic.title, intent: topic.note,
+        stage: stageIndex(topic), status: topic.status === "완료" ? "발행 완료" : topic.priority ? "작성 예정" : "아이디어",
+      })))}
+      publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
+      onWrite={(item, id) => {
+        for (const series of linked(item)) {
+          const topic = series.topics.find(entry => series.id + "/" + entry.id === id);
+          if (!topic) continue;
+          setProject(item);
+          setProjectStage(undefined);
+          setWorkspace(previous => ({ ...previous, activeId: series.id }));
+          setTopicForm(topic);
+          setSeriesForm(false);
+          setView("series");
+          setStudio(false);
+          break;
+        }
+      }}
+      onPlan={(item, stage) => {
+        const series = linked(item)[0];
+        setProject(item);
+        setProjectStage(stage);
+        if (series) setWorkspace(previous => ({ ...previous, activeId: series.id }));
+        setSeriesForm(!series);
+        setTopicForm(series ? "new" : undefined);
+        setView("series");
+        setStudio(false);
+      }}
+      onManageSeries={() => {
+        setProject(undefined);
+        setProjectStage(undefined);
+        setTopicForm(undefined);
+        setStudio(false);
+      }}
+    />
+  </main>;
   return <main className="min-h-screen bg-[#f7f4f8] text-[#292330]">
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-7 sm:py-10">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><p className="text-xs font-semibold text-[#685875]">PICKMOM LAB</p><h1 className="mt-1 text-3xl font-bold tracking-tight">여행 연재 관리</h1></div>
+        <div><button type="button" onClick={() => setStudio(true)} className="text-sm font-semibold text-[#685875] underline">스튜디오로 돌아가기</button><h1 className="mt-1 text-3xl font-bold tracking-tight">{project ? `${project.country} ${project.region} 글감 기획` : "여행 연재 관리"}</h1></div>
         {view === "series" && <button className={primary} disabled={!ready} aria-expanded={seriesForm} onClick={() => setSeriesForm(!seriesForm)}>새 시리즈</button>}
       </header>
       <nav aria-label="여행 관리 메뉴" className="flex gap-2 border-b border-[#ded6e3]">
@@ -122,7 +235,7 @@ export default function IndependentTravelSeries() {
         <TemplateSettings storageScope="independent-travel" initiallyOpen />
       </section> : <>
         <dl className={panel + " grid grid-cols-3 divide-x divide-[#e6dfe9] py-4 text-center"}>
-          {([["시리즈", workspace.series.length], ["작성 예정", count - completed], ["완료", completed]] as const).map(([label, value]) =>
+          {([["시리즈", visibleSeries.length], ["작성 예정", count - completed], ["완료", completed]] as const).map(([label, value]) =>
             <div key={label}><dt className="text-xs text-[#6e6175]">{label}</dt><dd className="mt-1 text-xl font-bold">{value}</dd></div>)}
         </dl>
         {seriesForm && <form onSubmit={addSeries} className={panel + " space-y-3 p-4"}>
@@ -131,16 +244,31 @@ export default function IndependentTravelSeries() {
             <label className="text-sm">시리즈 이름<input name="title" required maxLength={100} className={field} placeholder="예: 다낭 가족여행" /></label>
             <label className="text-sm">여행지<input name="region" required maxLength={60} className={field} placeholder="예: 다낭" /></label>
           </div>
-          <div className="flex gap-2"><button className={primary}>만들기</button><button type="button" className={secondary} onClick={() => setSeriesForm(false)}>취소</button></div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm">여행 시기<input name="season" className={field} maxLength={60} placeholder="예: 1월 겨울방학, 3박 4일" /></label>
+            <label className="text-sm">호텔 이름<input name="hotel" className={field} maxLength={100} placeholder="예: 알마 리조트" /></label>
+          </div>
+          <fieldset>
+            <legend className="text-sm font-semibold">여행 구성원</legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {companions.map((member) => <label key={member} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-[#d8cedd] px-3 py-2 text-sm">
+                <input type="checkbox" checked={travelers.includes(member)} className="accent-[#604773]"
+                  onChange={(event) => setTravelers((items) => event.target.checked ? [...items, member] : items.filter((item) => item !== member))} />{member}
+              </label>)}
+            </div>
+          </fieldset>
+          <label className="block text-sm">상세 내용<textarea name="details" className={field} rows={4} maxLength={1500} placeholder="예: 4인·6인 객실, 소파베드, 키즈클럽, 부모님 이동 동선, 라운딩 계획" /></label>
+          <MixFields mix={newMix} setMix={setNewMix} />
+          <div className="flex gap-2"><button className={primary}>시리즈와 필수 글감 만들기</button><button type="button" className={secondary} onClick={() => setSeriesForm(false)}>취소</button></div>
         </form>}
         <div className="grid items-start gap-4 md:grid-cols-[minmax(12rem,0.75fr)_minmax(0,2fr)]">
           <section className={panel + " p-4"} aria-labelledby="all-series">
             <h2 id="all-series" className="mb-3 font-bold">전체 시리즈</h2>
             <ul className="space-y-2">
-              {workspace.series.map((item) => {
+              {visibleSeries.map((item) => {
                 const done = item.topics.filter((topic) => topic.status === "완료").length;
                 return <li key={item.id}><button type="button" aria-pressed={item.id === active?.id} onClick={() => {
-                  if (save({ ...workspace, activeId: item.id })) { setTopicForm(undefined); setFilter("전체"); }
+                  if (save({ ...workspace, activeId: item.id })) { setTopicForm(undefined); setRatioOpen(false); setFilter("전체"); }
                 }} className={`w-full rounded-xl border p-3 text-left ${item.id === active?.id ? "border-[#a994b7] bg-[#f3edf7]" : "border-[#e6dfe9] hover:bg-[#faf7fb]"}`}>
                   <span className="block break-words text-sm font-bold">{item.title}</span>
                   <span className="mt-1 block text-xs text-[#6e6175]">{item.region} · {done}/{item.topics.length}편 완료</span>
@@ -150,20 +278,38 @@ export default function IndependentTravelSeries() {
           </section>
           {active && <section className={panel + " min-w-0 overflow-hidden"} aria-labelledby="series-topics">
             <header className="border-b border-[#e6dfe9] p-4 sm:p-5">
-              <p className="text-xs text-[#6e6175]">{active.region}</p>
+              <p className="text-xs text-[#6e6175]">{[active.region, active.trip?.season, active.trip?.hotel].filter(Boolean).join(" · ")}</p>
               <div className="mt-1 flex items-start justify-between gap-3">
                 <div className="min-w-0"><h2 id="series-topics" className="break-words text-lg font-bold">{active.title}</h2><p className="mt-1 text-xs text-[#6e6175]">내가 쓸 글감 · {topics.length}편</p></div>
                 <button className={primary + " shrink-0"} aria-expanded={Boolean(topicForm)} onClick={() => setTopicForm(topicForm ? undefined : "new")}>글감 추가</button>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2" aria-label="글감 상태">
+              {active.trip && <details className="mt-3 text-xs text-[#6e6175]">
+                <summary className="cursor-pointer">시리즈 기획 정보</summary>
+                {active.trip.travelers.length > 0 && <p className="mt-2">{active.trip.travelers.join(" · ")}</p>}
+                {active.trip.details && <p className="mt-2 whitespace-pre-wrap break-words">{active.trip.details}</p>}
+              </details>}
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs" aria-label="글 유형 비율">
+                {kinds.map((kind) => <span key={kind} className="text-[#604773]">{kind} {plannedMix[kind]}편{topics.length ? " · " + Math.round(plannedMix[kind] * 100 / topics.length) + "%" : ""}</span>)}
+                {active.trip && <button className="min-h-9 font-semibold text-[#604773] underline" aria-expanded={ratioOpen} onClick={() => { setRatio(plannedMix); setRatioOpen(!ratioOpen); }}>비율 조정</button>}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2" aria-label="글감 상태">
                 {(["전체", "예정", "완료"] as const).map((value) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}
                   className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter === value ? "bg-[#604773] text-white" : "bg-[#f3edf7] text-[#604773]"}`}>{value === "예정" ? "작성 예정" : value}</button>)}
               </div>
             </header>
+            {ratioOpen && active.trip && <form onSubmit={applyRatio} className="space-y-3 border-b border-[#e6dfe9] bg-[#faf7fb] p-4">
+              <MixFields mix={ratio} setMix={setRatio} />
+              <p className="text-xs text-[#6e6175]">직접 추가·수정한 글과 완료한 글은 유지하고, 예정인 자동 글감만 조정해요.</p>
+              <button className={primary}>비율 적용</button>
+            </form>}
             {topicForm && <form key={edited?.id || "new"} onSubmit={saveTopic} className="space-y-3 border-b border-[#e6dfe9] bg-[#faf7fb] p-4">
               <h3 className="font-bold">{edited ? "글감 수정" : "내가 쓸 글감 추가"}</h3>
               <label className="block text-sm">글감 제목<input name="title" defaultValue={edited?.title} required maxLength={140} className={field} /></label>
               <label className="block text-sm">글 유형<select name="kind" defaultValue={edited?.kind || "예약형"} className={field}>{kinds.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
+              <label className="block text-sm">여행 준비 단계<select name="stage" defaultValue={edited ? travelStages[stageIndex(edited) ?? -1] ?? "" : travelStages[projectStage ?? -1] ?? ""} className={field}>
+                <option value="">단계 선택</option>{travelStages.map(stage => <option key={stage}>{stage}</option>)}
+              </select></label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="priority" defaultChecked={edited?.priority} />우선 작성 목록에 넣기</label>
               <label className="block text-sm">기획 메모<textarea name="note" defaultValue={edited?.note} rows={2} maxLength={1000} className={field} /></label>
               <div className="flex gap-2"><button className={primary}>저장</button><button type="button" className={secondary} onClick={() => setTopicForm(undefined)}>취소</button></div>
             </form>}
@@ -173,7 +319,7 @@ export default function IndependentTravelSeries() {
                 return <li key={topic.id} className="grid grid-cols-[1.65rem_minmax(0,1fr)] gap-2 p-4 sm:p-5">
                   <span className="text-sm font-bold text-[#6e6175]">{index + 1}</span>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#604773]">{topic.kind} · {topic.status === "예정" ? "작성 예정" : "완료"}</p>
+                    <p className="text-xs font-semibold text-[#604773]">{topic.stage && topic.stage + " · "}{topic.kind} · {topic.status === "예정" ? "작성 예정" : "완료"}</p>
                     <h3 className="mt-1 break-words text-sm font-bold leading-6">{topic.title}</h3>
                     {topic.note && <details className="mt-1 text-xs text-[#6e6175]"><summary className="cursor-pointer py-1">기획 메모</summary><p className="whitespace-pre-wrap break-words pt-1 leading-5">{topic.note}</p></details>}
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
