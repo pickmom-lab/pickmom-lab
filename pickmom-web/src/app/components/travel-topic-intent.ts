@@ -9,7 +9,7 @@ const groupLabels = {
 export function getTravelTopicGroup(topic: { title: string; keyword: string; group?: string; kind?: string }): TopicGroup {
   const title = topic.title.trim();
   const search = title + " " + topic.keyword;
-  if (topic.kind === "할인·특가형") return "reservation";
+  if (topic.kind === "할인·특가형" || /특가|할인(?!마트)|쿠폰|프로모션/.test(search)) return "reservation";
   if (/비교|차이|장단점|\bvs\.?\s|어디가 더/i.test(title)) return "comparison";
   if (/(?:예약|예매|구매)\s*(?:방법|조건|전|팁|절차|가능|하는 법)|특가|할인코드|취소\s*(?:조건|정책)/i.test(search)) return "reservation";
   if (/객실|룸타입|리조트|숙박|호텔|티타임|그린피|패키지/.test(search) &&

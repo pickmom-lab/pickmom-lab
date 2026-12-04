@@ -1,11 +1,17 @@
-export function travelPublicationQueue<T extends { id: string; status: string; queuedAt?: number }>(
-  seriesId: string,
-  topics: T[],
-  postStatuses: ReadonlyMap<string, string>,
+type TrackedTopic = { id: string; status: string; queuedAt?: number };
+type SavedPost = { status: string; title: string; url?: string };
+
+export function travelPublicationRows<Series extends { id: string; destination: string; topics: TrackedTopic[] }>(
+  series: Series[],
+  posts: ReadonlyMap<string, SavedPost>,
 ) {
-  return topics
-    .filter((topic) => topic.status === "작성 예정" && postStatuses.get(seriesId + "/" + topic.id) !== "발행 완료")
-    .sort((left, right) => (left.queuedAt ?? 0) - (right.queuedAt ?? 0));
+  return series.flatMap((item) => item.topics.flatMap((topic: Series["topics"][number]) => {
+    if (topic.status !== "작성 예정" && topic.status !== "작성 시작" && topic.status !== "발행 완료") return [];
+    const key = item.id + "/" + topic.id;
+    const post = posts.get(key);
+    const status = topic.status === "발행 완료" ? topic.status : post?.status || topic.status;
+    return [{ key, series: item, topic, post, status }];
+  })).sort((left, right) => (left.topic.queuedAt ?? 0) - (right.topic.queuedAt ?? 0));
 }
 
 export function isNaverPostUrl(value: string) {

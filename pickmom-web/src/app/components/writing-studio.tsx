@@ -11,6 +11,7 @@ type Purpose = "정보" | "실사용 후기" | "비교" | "문제 해결";
 type Photo = { id: string; src: string; caption: string };
 type Props = {
   initialKeyword?: string;
+  initialTopic?: string;
   initialTravel?: TravelContext;
   initialCategory?: Category;
   initialNotes?: string;
@@ -47,7 +48,7 @@ const compressPhoto = (file: File) => new Promise<string>((resolve) => {
   };
   reader.readAsDataURL(file);
 });
-export default function WritingStudio({ initialKeyword = "", initialCategory, initialNotes = "", initialTravel, initialPhotos, initialData, onSave }: Props) {
+export default function WritingStudio({ initialKeyword = "", initialTopic, initialCategory, initialNotes = "", initialTravel, initialPhotos, initialData, onSave }: Props) {
   const [travel, setTravel] = useState(initialTravel);
   const [evidence, setEvidence] = useState<TravelEvidence>(emptyTravelEvidence);
   const [travelTitles, setTravelTitles] = useState<string[]>([]);
@@ -63,7 +64,7 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
   const [purpose, setPurpose] = useState<Purpose>(/맛집|카페|여행|체험/.test(initialKeyword) ? "실사용 후기" : "정보");
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState("");
-  const [title, setTitle] = useState(initialKeyword);
+  const [title, setTitle] = useState(initialTopic || initialKeyword);
   const [draft, setDraft] = useState("");
   const approvalIssues = travel ? [...issues, ...travelDraftIssues(title, draft, evidence)] : [];
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -76,8 +77,8 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
   const [externalStatus, setExternalStatus] = useState("");
   const [externalPrompt, setExternalPrompt] = useState("");
   useEffect(() => {
-    if (!initialData) { setKeyword(initialKeyword); setTitle(initialKeyword); setCategory(initialCategory || detect(initialKeyword)); setPurpose(/맛집|카페|여행|체험/.test(initialKeyword) ? "실사용 후기" : "정보"); setNotes(initialNotes); }
-  }, [initialKeyword, initialCategory, initialNotes, initialData]);
+    if (!initialData) { setKeyword(initialKeyword); setTitle(initialTopic || initialKeyword); setCategory(initialCategory || detect(initialKeyword)); setPurpose(/맛집|카페|여행|체험/.test(initialKeyword) ? "실사용 후기" : "정보"); setNotes(initialNotes); }
+  }, [initialKeyword, initialTopic, initialCategory, initialNotes, initialData]);
   useEffect(() => {
     if (!initialData) return;
     try {
@@ -138,7 +139,7 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
       approvedOn: status !== "원고 작성" ? today() : null,
     } : undefined;
     const data = { travel: travelData, keyword, title, category, purpose, date, notes, tips, photoMeta: photos.map(({ id, caption }) => ({ id, caption })), draft };
-    onSave({ title: title || keyword, keyword, category, purpose, date, draft, photos: photos.map(p => p.src), formData: JSON.stringify(data), status, url: travel ? evidence.publishedUrl.trim() : undefined });
+    onSave({ title: title || keyword, keyword, category, purpose, date, draft, photos: photos.map(p => p.src), formData: JSON.stringify(data), status, url: travel && isNaverPostUrl(evidence.publishedUrl) ? evidence.publishedUrl.trim() : undefined });
   };
   const buildChatGPTPrompt = () => [
     "당신은 한국 네이버 블로그 전문 에디터입니다. 아래 사용자 제공 정보만 근거로 자연스러운 한국어 블로그 원고를 작성하세요.",
@@ -230,7 +231,7 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
   };
   return <section className="mx-auto max-w-4xl space-y-5 pb-8">
     <div className="rounded-2xl border border-[#ECE8EA] bg-white p-5">
-      <div className="flex items-center justify-between"><div><p className="text-xs font-semibold text-[#80678F]">PICKMOM LAB · WRITING FLOW</p><h2 className="mt-1 font-semibold">키워드 조사부터 원고 완성까지</h2></div><span className="text-xs text-[#918995]">STEP {step}/3</span></div>
+      <div className="flex items-center justify-between"><div><p className="text-xs font-semibold text-[#80678F]">PICKMOM LAB · WRITING FLOW</p><h2 className="mt-1 font-semibold">{initialTopic || "키워드 조사부터 원고 완성까지"}</h2></div><span className="text-xs text-[#918995]">STEP {step}/3</span></div>
       <div className="mt-4 grid grid-cols-3 gap-2">{["주제·유형", "내 경험·자료", "원고 편집"].map((x,i)=><button key={x} onClick={()=>setStep((i+1) as 1|2|3)} className={`rounded-lg p-2.5 text-xs font-semibold ${step===i+1?"bg-[#665174] text-white":"bg-[#F5F1F6] text-[#80678F]"}`}>{i+1}. {x}</button>)}</div>
     </div>
     {step===1 && <div className="rounded-2xl border bg-white p-5 md:p-6">

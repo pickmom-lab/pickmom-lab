@@ -98,9 +98,9 @@ ${keyword}를 알아보는 분들에게 도움이 되도록 핵심 내용을 정
 }
 
 export default function Home() {
-  const [page, setPage] = useState<"home" | "keywords" | "templates" | "writing" | "calendar" | "travel">("home");
+  const [page, setPage] = useState<"home" | "keywords" | "templates" | "writing" | "calendar" | "travel" | "travel-publication">("home");
   const [posts, setPosts] = useState<Post[]>([]);
-  const [returnToTravelQueue, setReturnToTravelQueue] = useState(false);
+  const [returnToTravelPublication, setReturnToTravelPublication] = useState(false);
   const travelPosts = useMemo(() => {
     const byContentId = new Map<string, Post>();
     for (const post of posts) {
@@ -194,7 +194,7 @@ export default function Home() {
   const startWriting = (topic = "", keyword = "", category?: Category, purpose?: Purpose, researchBrief = "", travel?: TravelContext) => {
     const detectedCategory = category || inferCategory(keyword || topic);
     const detectedPurpose = purpose || (detectedCategory === "맛집·카페" || detectedCategory === "여행·체험" ? "경험 리뷰" : "정보 제공");
-    setReturnToTravelQueue(false);
+    setReturnToTravelPublication(false);
     setDraftInput({ topic, keyword, category: detectedCategory, purpose: detectedPurpose, notes: "", research: researchBrief, travel });
     setScheduleDate(dateKey(new Date()));
     setAngle("");
@@ -214,7 +214,7 @@ export default function Home() {
     setPage("calendar");
   };
   const editPost = (post: Post, travel?: TravelContext) => {
-    setReturnToTravelQueue(false);
+    setReturnToTravelPublication(false);
     setEditingId(post.id);
     setDraftInput({ topic: post.title, keyword: post.keyword, category: post.category, purpose: post.purpose, notes: "", research: "", travel });
     setScheduleDate(post.date || dateKey(new Date()));
@@ -236,6 +236,7 @@ export default function Home() {
     { id: "calendar" as const, label: "캘린더", icon: "▦" },
     { id: "keywords" as const, label: "트렌드", icon: "⌕" },
     { id: "travel" as const, label: "여행 시리즈", icon: "✈" },
+    { id: "travel-publication" as const, label: "발행 관리", icon: "☷" },
     { id: "templates" as const, label: "인기글 분석·템플릿", icon: "▤" },
   ];
 
@@ -346,27 +347,36 @@ export default function Home() {
               </section>
             </>
           )}
-          {page === "travel" && <TravelSeriesStudio postStatuses={new Map(Array.from(travelPosts, ([id, post]) => [id, post.status]))} onSelectTopic={(topic) => {
+          {(page === "travel" || page === "travel-publication") && <TravelSeriesStudio
+            view={page === "travel" ? "planner" : "publication"}
+            onChangeView={(view) => navigate(view === "planner" ? "travel" : "travel-publication")}
+            postsByTopic={travelPosts}
+            onSelectTopic={(topic) => {
             const savedPost = travelPosts.get(topic.travel.contentId);
             if (savedPost) editPost(savedPost, topic.travel);
             else startWriting(topic.title, topic.keyword, "여행·체험", topic.purpose as Purpose, "", topic.travel);
-            setReturnToTravelQueue(topic.queued);
+            setReturnToTravelPublication(true);
           }} />}
 
           {page === "keywords" && <section className="rounded-2xl border border-[#ECE8EA] bg-white p-4 sm:p-6"><div className="mb-5"><h2 className="font-semibold">키워드 연구소</h2><p className="mt-1 text-xs leading-5 text-[#918995]">기존 키워드 분석 화면을 유지합니다. 검색 API 연결이나 인증 설정은 이번 화면 개편에서 변경하지 않습니다.</p></div><CompetitorAnalysis initialKeyword={directKeyword} onSelectKeyword={(keyword) => startWriting(keyword, keyword)} /></section>}
 
           {page === "templates" && <PopularPostTemplates />}
 
-          {page === "writing" && (
+          {page === "writing" && <>
+            {returnToTravelPublication && <button type="button" onClick={() => {
+              if (window.confirm("저장하지 않은 수정이 있다면 사라져요. 발행 관리로 돌아갈까요?")) navigate("travel-publication");
+            }} className="mb-3 rounded-lg border px-3 py-2 text-xs font-semibold text-[#665174]">← 발행 관리</button>}
             <WritingStudio
               key={editingId ?? "new"}
               initialKeyword={draftInput.keyword}
               initialCategory={draftInput.category}
               initialNotes={draftInput.research}
               initialTravel={draftInput.travel}
+              initialTopic={draftInput.travel ? draftInput.topic : undefined}
               initialPhotos={editingId ? posts.find((post) => post.id === editingId)?.photos : undefined}
               initialData={editingId ? (posts.find((post) => post.id === editingId)?.formData || JSON.stringify(posts.find((post) => post.id === editingId) || {})) : undefined}
               onSave={(value) => {
+                const previous = posts.find((post) => post.id === editingId);
                 const saved: Post = {
                   id: editingId ?? Date.now(),
                   title: value.title,
@@ -374,19 +384,19 @@ export default function Home() {
                   category: value.category as Category,
                   purpose: value.purpose as Purpose,
                   date: value.date,
-                  status: value.status,
-                  url: value.url || posts.find((post) => post.id === editingId)?.url,
+                  status: returnToTravelPublication && previous?.status === "발행 완료" ? previous.status : value.status,
+                  url: value.url || previous?.url,
                   draft: value.draft,
                   photos: value.photos,
                   formData: value.formData,
                 };
                 setPosts((old) => editingId ? old.map((post) => post.id === editingId ? saved : post) : [saved, ...old]);
                 setEditingId(null);
-                setPage(returnToTravelQueue ? "travel" : "calendar");
-                setReturnToTravelQueue(false);
+                setPage(returnToTravelPublication ? "travel-publication" : "calendar");
+                setReturnToTravelPublication(false);
               }}
             />
-          )}
+          </>}
 
           {page === "calendar" && (
             <section>
