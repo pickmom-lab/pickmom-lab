@@ -5,6 +5,20 @@ import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-pl
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, suggestedRegions } from "../src/app/components/trip-geography.ts";
 import { buildPartyRoomTopics, partyComposition } from "../src/app/travel-series/travel-plan.ts";
 import { buildEvidenceTopics, topicIntent } from "../src/app/travel-series/travel-topic-evidence.ts";
+import { buildHawaiiPlaceTopics } from "../src/app/travel-series/hawaii-topic-plan.ts";
+
+test("Hawaii common and regional queues carry distinct sourced topics without invented demand", () => {
+  const common = buildHawaiiPlaceTopics("하와이");
+  const waikiki = buildHawaiiPlaceTopics("와이키키", [{ keyword: "와이키키 트롤리", provider: "google" }]);
+  const hilo = buildHawaiiPlaceTopics("힐로");
+  const all = [...common, ...waikiki, ...hilo];
+  assert.equal(all.length, 31);
+  assert.equal(new Set(all.map(topic => topic.id)).size, all.length);
+  assert.ok(all.every(topic => topic.evidence.length > 0));
+  assert.equal(waikiki.find(topic => topic.id.endsWith("-trolley")).keyword, "와이키키 트롤리");
+  assert.equal(hilo.find(topic => topic.id.endsWith("-market")).search, undefined);
+  assert.ok(hilo.every(topic => !topic.title.includes("다이아몬드 헤드")));
+});
 
 test("recognized Hawaii destinations form separate regional projects", () => {
   assert.deepEqual(parseTripRoute("하와이 와이키키 힐로"), { country: "미국", parent: "하와이", places: ["와이키키", "힐로"] });

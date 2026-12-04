@@ -61,6 +61,7 @@ export function topicIntent(value: string): Intent | undefined {
 type TopicInput = { title: string; id?: string; keyword?: string };
 
 export function keywordTopicKey(topic: TopicInput) {
+  if (topic.id?.startsWith("evidence-place-")) return topic.id;
   if (/^party-\d+-\d+-compare$/.test(topic.id ?? "")) return "party-room-comparison";
   return topicIntent(topic.title) ?? topicIntent(topic.keyword ?? "") ?? topicKey(topic.keyword ?? topic.title);
 }

@@ -14,7 +14,7 @@ type Props = {
   topicsFor: (destination: TripDestination) => DashboardTopic[];
   publishedFor: (destination: TripDestination) => number;
   onWrite: (destination: TripDestination, topicId: string) => void;
-  onPlan: (destination: TripDestination, stage?: number) => void;
+  onPlan: (destination: TripDestination, stage?: number, addTopic?: boolean) => void;
   onManageSeries: () => void;
   onCreatePlan: (destination: TripDestination, trip: Trip) => boolean;
   onDeletePlan: (destination: TripDestination) => boolean;
@@ -46,6 +46,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const createdAction = useRef<HTMLButtonElement>(null);
   const [section, setSection] = useState<Section>("개요");
   const [stage, setStage] = useState<number>();
+  const [filterProjectId, setFilterProjectId] = useState("");
   const [country, setCountry] = useState("");
   const [region, setRegion] = useState("");
   const [traveler, setTraveler] = useState<Companion>();
@@ -76,6 +77,20 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
     setSelected(item);
     setSection("개요");
     setStage(undefined);
+    setFilterProjectId("");
+  }
+
+  function childrenOf(item: TripDestination) {
+    return destinations.filter(destination => destination.parentId === item.id ||
+      (item.scope === "country" && destination.country === item.country && !destination.scope && !destination.parentId));
+  }
+
+  function projectsUnder(item: TripDestination) {
+    const projects = new Map([[item.id, item]]);
+    for (const project of projects.values()) {
+      for (const child of childrenOf(project)) projects.set(child.id, child);
+    }
+    return [...projects.values()];
   }
 
   const parsedRoute = parseTripRoute(region);
@@ -165,6 +180,10 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
             return;
           }
         }
+        if (!topicsFor(parent).length && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: "", season: "" })) {
+          setError("하위 지역 글감은 저장했지만 상위 여행지의 전체 글감을 저장하지 못했어요.");
+          return;
+        }
         finishCreation(areas.length === 1 ? areas[0] : parent, areas.length > 1 ? areas : []);
         return;
       }
@@ -208,15 +227,19 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
     }
   }
 
-  const topics = selected ? topicsFor(selected) : [];
-  const published = selected ? publishedFor(selected) : 0;
+  const projects = selected ? projectsUnder(selected) : [];
+  const visibleProjects = filterProjectId ? projects.filter(item => item.id === filterProjectId) : projects;
+  const allTopics = projects.flatMap(owner => topicsFor(owner).map(topic => ({ ...topic, owner })));
+  const topics = filterProjectId ? allTopics.filter(topic => topic.owner.id === filterProjectId) : allTopics;
+  const published = projects.reduce((total, item) => total + publishedFor(item), 0);
   const planned = topics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작");
   const isNhaTrang = selected?.id === nhaTrang.id;
   const research = selected ? researchFor(selected) : undefined;
   const createdName = created?.scope === "country" ? `${created.country} 전체` : [created?.country, created?.region].filter(Boolean).join(" ");
   const countryProject = selected?.scope === "country";
-  const localProjects = selected ? destinations.filter(item =>
-    item.parentId === selected.id || (countryProject && item.country === selected.country && item.scope !== "country" && !item.parentId)) : [];
+  const localProjects = selected ? childrenOf(selected) : [];
+  const researchProjects = visibleProjects.filter(item => researchFor(item).canRefresh);
+  const researching = researchProjects.some(item => researchFor(item).pending);
   const parentProject = selected && !countryProject
     ? destinations.find(item => item.id === selected.parentId) ?? destinations.find(item => item.country === selected.country && item.scope === "country")
     : undefined;
@@ -305,12 +328,14 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       {Array.from(new Set(destinations.map(item => item.country))).map(name => <section key={name} aria-label={name}>
         <h4 className="mb-2 text-sm font-semibold text-[#665174]">{name}</h4>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {destinations.filter(item => item.country === name).sort((left, right) => Number(right.scope === "country") - Number(left.scope === "country")).map(item => {
-            const total = topicsFor(item).length;
-            const done = publishedFor(item);
+          {destinations.filter(item => item.country === name && !destinations.some(parent => parent.id === item.parentId)).sort((left, right) => Number(right.scope === "country") - Number(left.scope === "country")).map(item => {
+            const projects = projectsUnder(item);
+            const total = projects.reduce((count, project) => count + topicsFor(project).length, 0);
+            const done = projects.reduce((count, project) => count + publishedFor(project), 0);
             return <button key={item.id} onClick={() => open(item)} className="rounded-2xl border border-blue-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md">
               <span className="block text-xl font-semibold">{item.scope === "country" ? item.country + " 전체" : item.region}</span>
               {item.id === nhaTrang.id && <span className="mt-1 block text-xs text-[#665174]">알마 리조트 · 골프 · 가족여행</span>}
+              {projects.length > 1 && <span className="mt-1 block text-xs text-[#665174]">{projects.slice(1).map(project => project.region).join(" · ")}</span>}
               <span className="mt-4 block text-sm text-[#665174]">{done} / {total}편 발행</span>
             </button>;
           })}
@@ -318,7 +343,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       </section>)}
     </> : <>
       <nav aria-label="여행 프로젝트 메뉴" className="flex flex-wrap gap-2">
-        {tabs.map(tab => <button key={tab} onClick={() => { setSection(tab); setStage(undefined); }} aria-pressed={section === tab} className={section === tab ? primary : secondary}>{tab}</button>)}
+        {tabs.map(tab => <button key={tab} onClick={() => { setSection(tab); setStage(undefined); setFilterProjectId(""); }} aria-pressed={section === tab} className={section === tab ? primary : secondary}>{tab}</button>)}
         <button type="button" disabled={deleting} onClick={() => void remove(selected)} className="ml-auto rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50">{deleting ? "삭제 중…" : "여행지 삭제"}</button>
       </nav>
       {section === "개요" && <>
@@ -341,39 +366,61 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           </div>
         </Panel>
         <dl className="grid grid-cols-3 gap-3">
-          {[["전체 글감", topics.length], ["작성 대기", planned.length], ["발행 완료", published]].map(([label, count]) => <div key={label} className="rounded-2xl border border-[#E9E2EC] bg-white p-4 md:p-6">
+        {[["전체 글감", allTopics.length], ["작성 대기", allTopics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작").length], ["발행 완료", published]].map(([label, count]) => <div key={label} className="rounded-2xl border border-[#E9E2EC] bg-white p-4 md:p-6">
             <dt className="text-xs text-[#665174] md:text-sm">{label}</dt><dd className="mt-1 text-2xl font-semibold">{count}편</dd>
           </div>)}
         </dl>
+        {projects.length > 1 && <Panel title={`${selected.region} 통합 글감`}>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {projects.map(item => {
+              const regionTopics = topicsFor(item);
+              return <div key={item.id} className="rounded-xl border border-blue-100 bg-blue-50/40 p-3">
+                <p className="text-sm font-semibold">{item.id === selected.id ? `${item.region} 공통` : item.region}</p>
+                {regionTopics.length ? <ul className="mt-2 space-y-2 text-sm leading-5 text-slate-700">
+                  {regionTopics.slice(0, 2).map(topic => <li key={topic.id}><button type="button" className="text-left hover:underline" onClick={() => onWrite(item, topic.id)}>{topic.title}</button></li>)}
+                </ul> : <p className="mt-2 text-xs text-slate-600">아직 추가된 공통 글감이 없어요.</p>}
+              </div>;
+            })}
+          </div>
+          <button type="button" className={secondary + " mt-3"} onClick={() => { setFilterProjectId(""); setSection("글감"); }}>통합 글감 전체 보기</button>
+        </Panel>}
         <Panel title="여행 준비 7단계">
           <ol className="grid gap-2 sm:grid-cols-2">
             {travelStages.map((label, index) => <li key={label}>
-              <button className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#E9E2EC] px-4 py-3 text-left text-sm hover:bg-[#F7F2FA]" onClick={() => { setStage(index); setSection("글감"); }}>
-                <span>{index + 1}. {label}</span><span className="text-[#665174]">{topics.filter(topic => topic.stage === index).length}편</span>
+              <button className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#E9E2EC] px-4 py-3 text-left text-sm hover:bg-[#F7F2FA]" onClick={() => { setFilterProjectId(""); setStage(index); setSection("글감"); }}>
+                <span>{index + 1}. {label}</span><span className="text-[#665174]">{allTopics.filter(topic => topic.stage === index).length}편</span>
               </button>
             </li>)}
           </ol>
         </Panel>
         {planned.length > 0 && <Panel title="우선 작성할 글">
           <ol className="divide-y">{planned.slice(0, 3).map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-            <span>{topic.title}</span><button className={secondary} onClick={() => onWrite(selected, topic.id)}>글감 열기</button>
+            <span>{topic.title}</span><button className={secondary} onClick={() => onWrite(topic.owner, topic.id)}>글감 열기</button>
           </li>)}</ol>
           <button className={secondary + " mt-3"} onClick={() => setSection("글감")}>전체 글감 보기</button>
         </Panel>}
       </>}
       {section === "글감" && <Panel title={stage === undefined ? "글감 목록" : travelStages[stage]}>
+        {projects.length > 1 && <div className="mb-4 flex flex-wrap gap-2" aria-label="글감 지역 선택">
+          <button className={!filterProjectId ? primary : secondary} onClick={() => setFilterProjectId("")}>모든 지역</button>
+          {projects.map(item => <button key={item.id} className={filterProjectId === item.id ? primary : secondary} onClick={() => setFilterProjectId(item.id)}>
+            {item.id === selected.id ? `${item.region} 공통` : item.region}
+          </button>)}
+        </div>}
         {research?.message && <p className="mb-3 rounded-xl bg-sky-50 p-3 text-sm text-blue-950" role="status">{research.message}</p>}
         {!!research?.sources.length && <details className="mb-3 text-sm text-blue-800"><summary>웹 조사 출처</summary>
           <ul className="mt-2 space-y-1">{research.sources.map(({ url, title }) => <li key={url}><a className="underline" href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
         </details>}
         <div className="mb-4 flex flex-wrap gap-2">
           {stage !== undefined && <button className={secondary} onClick={() => setStage(undefined)}>전체 글감</button>}
-          <button className={primary} onClick={() => onPlan(selected, stage)}>글감 기획</button>
-          {research?.canRefresh && <button type="button" disabled={research.pending} className={secondary + " disabled:opacity-50"} onClick={() => onRefreshResearch(selected)}>{research.pending ? "검색어 확인 중…" : "검색어로 글감 다시 조사"}</button>}
+          <button className={primary} onClick={() => onPlan(visibleProjects.length === 1 ? visibleProjects[0] : selected, stage, projects.length > 1)}>
+            {projects.length > 1 ? `${visibleProjects.length === 1 && visibleProjects[0].id !== selected.id ? visibleProjects[0].region : selected.region + " 공통"} 글감 추가` : "글감 기획"}
+          </button>
+          {researchProjects.length > 0 && <button type="button" disabled={researching} className={secondary + " disabled:opacity-50"} onClick={() => researchProjects.forEach(onRefreshResearch)}>{researching ? "검색어 확인 중…" : "검색어로 글감 다시 조사"}</button>}
         </div>
         <ul className="divide-y">{topics.filter(topic => stage === undefined || topic.stage === stage).map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-blue-800">{topic.status}{topic.evidence?.length ? " · 공식 자료" : ""}</p>
+            <p className="text-xs text-blue-800">{projects.length > 1 ? `${topic.owner.region}${topic.owner.id === selected.id ? " 공통" : ""} · ` : ""}{topic.status}{topic.evidence?.length ? " · 공식 자료" : ""}</p>
             <p className="mt-1 text-sm font-medium">{topic.title}</p>
             {topic.search ? <p className="mt-1 text-xs text-slate-600">
               {topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}
@@ -384,7 +431,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
               {topic.evidence.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="text-xs text-blue-800 underline">{source.title}</a>)}
             </div>}
           </div>
-          <button className={secondary} onClick={() => onWrite(selected, topic.id)}>글감 열기</button>
+          <button className={secondary} onClick={() => onWrite(topic.owner, topic.id)}>글감 열기</button>
         </li>)}</ul>
         {!topics.some(topic => stage === undefined || topic.stage === stage) && <p className="text-sm text-[#665174]">아직 등록된 글감이 없어요.</p>}
       </Panel>}
@@ -414,7 +461,8 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       {section === "성과" && <Panel title="발행 성과">
         <p className="text-sm">완료로 표시한 글 {published}편</p>
         {published === 0 && <p className="mt-2 text-sm text-[#665174]">발행한 글을 글감에서 완료로 표시하면 이곳에 나타나요.</p>}
-        <ul className="mt-3 divide-y">{topics.filter(topic => topic.status === "발행 완료").map(topic => <li key={topic.id} className="py-3 text-sm">
+        <ul className="mt-3 divide-y">{allTopics.filter(topic => topic.status === "발행 완료").map(topic => <li key={topic.id} className="py-3 text-sm">
+          {projects.length > 1 && <p className="mb-1 text-xs text-blue-800">{topic.owner.region}</p>}
           <PerformanceEntry topic={topic} />
         </li>)}</ul>
       </Panel>}

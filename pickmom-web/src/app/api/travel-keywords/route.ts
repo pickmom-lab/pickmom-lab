@@ -46,10 +46,18 @@ export async function GET(request: NextRequest) {
   const subjectKey = topicKey(subject);
   if (subjectKey.length < 2) return NextResponse.json({ signals: [] });
 
-  const suffixes = hotel ? ["", " 조", " 리", " 객", " 주", " 수", " 비교"] : ["", " 호텔", " 가족 숙소", " 공항", " 골프", " 키즈"];
-  const aliases = travelSearchAliases(subject);
+  const localSuffixes: Record<string, string[]> = {
+    와이키키: ["", " 공항", " 다이아몬드 헤드", " 트롤리", " 서핑", " 수족관", " 하나우마"],
+    힐로: ["", " 렌터카", " 화산", " 폭포", " 파머스마켓", " 숙소", " 공항"],
+    하와이: ["", " 섬 이동", " 힐로", " 와이키키 힐로", " 렌터카", " 국내선"],
+  };
+  const regional = localSuffixes[region] ?? ["", " 호텔", " 가족 숙소", " 공항", " 골프", " 키즈"];
+  const aliases = [...new Set([...travelSearchAliases(subject), ...(hotel && region ? [region] : [])])];
   const keys = aliases.map(topicKey);
-  const queries = [...suffixes.map(suffix => subject + suffix), ...aliases.slice(1)];
+  const queries = hotel
+    ? [...["", " 조", " 리", " 객", " 주", " 수", " 비교"].map(suffix => subject + suffix), ...travelSearchAliases(subject).slice(1),
+      ...(localSuffixes[region] ?? []).map(suffix => region + suffix)]
+    : regional.map(suffix => subject + suffix);
   const results = await Promise.allSettled([naverSuggestions(subject), ...queries.map(googleSuggestions)]);
   const distinct = new Map<string, SearchSignal>();
   for (const result of results) {
