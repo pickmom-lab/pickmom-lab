@@ -202,6 +202,16 @@ export default function IndependentTravelSeries() {
     }
   }
 
+  function setTopicQueued(destination: TripDestination, id: string, priority: boolean) {
+    const current = currentWorkspace.current;
+    const series = current.series.find(entry => entry.destinationId === destination.id &&
+      entry.topics.some(topic => entry.id + "/" + topic.id === id && topic.status !== "완료"));
+    if (!series) return false;
+    return save({ ...current, series: current.series.map(entry => entry.id !== series.id ? entry : {
+      ...entry, topics: entry.topics.map(topic => entry.id + "/" + topic.id === id ? { ...topic, priority } : topic),
+    }) });
+  }
+
   function createDestinationPlan(destination: TripDestination, trip: Trip, linkedGroup = Boolean(destination.parentId)) {
     if (!ready) return false;
     const seriesId = crypto.randomUUID();
@@ -403,7 +413,10 @@ export default function IndependentTravelSeries() {
       stage: String(values.get("stage") || "") || existing?.stage, priority: values.has("priority"), note: String(values.get("note")).trim() };
     if (updateTopics(existing ? topics.map((item) => item.id === existing.id ? topic : item) : [...topics, topic])) {
       setTopicForm(undefined);
-      if (!existing) setFilter("전체");
+      if (!existing) {
+        setFilter("전체");
+        if (projectStage !== undefined) setStudio(true);
+      }
     }
   }
 
@@ -445,6 +458,8 @@ export default function IndependentTravelSeries() {
       })))}
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
       onCreatePlan={createDestinationPlan}
+      onSetQueued={setTopicQueued}
+      initialStage={projectStage}
       onDeletePlan={deleteDestinationPlan}
       activityFor={item => projectActivity(workspace, item.id)}
       onSaveActivity={saveProjectActivity}
