@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const categories = ["맛집·카페", "여행·체험", "교육 정보", "리빙·제품", "생활·정책", "부동산·주거"];
+const categories = ["맛집·카페", "여행·체험", "국내여행", "해외여행", "교육 정보", "리빙·제품", "생활·정책", "부동산·주거"];
 const purposes = ["정보", "실사용 후기", "비교", "문제 해결"];
 type RequestBody = { keyword?: unknown; category?: unknown; purpose?: unknown; notes?: unknown; tips?: unknown; photoCaptions?: unknown };
 const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
   const purpose = text(body.purpose, 40);
   const notes = text(body.notes, 12000);
   const tips = text(body.tips, 2000);
-  if (!keyword || !notes) return NextResponse.json({ error: "핵심 키워드와 경험·자료를 입력해 주세요." }, { status: 400 });
+  if (!keyword) return NextResponse.json({ error: "핵심 키워드를 입력해 주세요." }, { status: 400 });
   if (!categories.includes(category) || !purposes.includes(purpose)) return NextResponse.json({ error: "카테고리 또는 콘텐츠 유형이 올바르지 않습니다." }, { status: 400 });
 
   const photos = Array.isArray(body.photoCaptions)
@@ -30,21 +30,21 @@ export async function POST(request: NextRequest) {
       }).join("\n")
     : "첨부 사진 없음";
 
-  const systemInstruction = `당신은 한국 네이버 블로그 전문 에디터다. 사용자 제공 경험과 자료를 토대로 자연스러운 한국어 초안을 작성한다.
+  const systemInstruction = `당신은 한국 네이버 블로그 전문 에디터다. 키워드만으로도 검색 의도에 맞는 자연스러운 한국어 블로그 초안을 작성한다. 메모는 선택 입력이며 메모가 없으면 정보형 글로 구성한다.
 절대 규칙:
 - 사용자가 제공하지 않은 방문 경험, 감정, 구매·이용 사실, 가격, 주소, 운영시간, 메뉴, 성능, 수치, 정책 조건을 만들지 않는다.
 - 실사용 후기에서는 사용자가 직접 겪었다고 말한 내용만 1인칭 경험으로 쓴다.
 - 정보가 부족하거나 최신 확인이 필요한 항목은 [직접 확인 필요]로 표시한다.
 - 첨부 사진의 실제 이미지는 분석하지 않는다. 제공된 사진 설명만 활용하고, 설명이 없으면 내용을 추측하지 않는다.
 - 키워드를 자연스럽게 사용하고 반복 삽입을 피한다. 자연스러운 한국어 블로그 말투(했어요/좋았어요)로 쓴다.
-- 사용자의 핵심 경험과 세부사항을 임의로 삭제하거나 의미를 바꾸지 않는다.
+- 사용자 메모가 있으면 핵심 경험을 보존한다. 메모가 없으면 개인 체험을 꾸며내지 않는다.\n- 검색 유입을 고려해 키워드와 관련 질문을 분석하고 제목, 도입부, 소제목에 자연스럽게 반영한다.\n- 제목 후보 3개를 body에 먼저 제안하고 title에는 최종 추천 제목을 넣는다.\n- 최신 가격·운영시간·정책·수치 등 검증이 필요한 사실은 추측하지 않고 [공식 자료 확인 필요]로 표시한다. 메모가 없어도 독자에게 유용한 정보형 초안을 완성한다.
 - 본문 사진 위치는 [이미지 번호 삽입 – 설명] 형식으로 표시한다.
 콘텐츠 유형별 기준:
 - 실사용 후기: 실제 이용 동기·과정·장단점·팁을 입력 범위에서 구성한다.
 - 정보: 독자가 궁금해할 핵심 질문 순서로 설명하고 변동 정보는 확인 필요로 표시한다.
 - 비교: 동일한 비교 기준을 사용하고 근거 없는 우열은 판단하지 않는다.
 - 문제 해결: 확인된 원인과 해결 순서, 주의점을 구분한다.
-불필요한 서론·결론 반복 없이 소제목으로 구성한다. 자료에 맞춰 충분히 작성하되 같은 말을 반복하지 않는다. 결과는 JSON 스키마에 맞춰 title과 body만 반환한다.`;
+불필요한 서론·결론 반복 없이 소제목으로 구성한다. 자료에 맞춰 충분히 작성하되 반복하지 않는다. 약 1,500~2,000자를 목표로 검색 의도에 충실하게 구성한다. 결과는 JSON 스키마에 맞춰 title과 body만 반환한다.`;
 
   const input = [
     `핵심 키워드: ${keyword}`,
