@@ -76,7 +76,7 @@ function StageTopics({ topics, showRegion, onOpen }: {
       </div>
       {topic.search ? <p className="mt-1 text-xs leading-5 text-slate-600">{topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}</p>
         : topic.keyword && topic.keyword !== topic.title ? <p className="mt-1 text-xs leading-5 text-slate-600">기획 키워드 · {topic.keyword}</p>
-        : !!topic.evidence?.length && <p className="mt-1 text-xs text-slate-600">공식 자료 기반</p>}
+        : null}
     </li>)}
   </ul>;
 }
@@ -122,7 +122,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
   return <div className="min-w-0 flex-1">
     <div className="flex flex-wrap items-center gap-2 text-xs text-blue-800">
       {Boolean(regionLabel) && <span className={`rounded-full border px-2 py-0.5 ${travelStyle(topic.owner.region).chip}`}>{regionLabel}</span>}
-      <span>{topic.kind} · {topic.status}{topic.evidence?.length ? " · 공식 자료" : ""}</span>
+      <span>{topic.kind} · {topic.status}</span>
     </div>
     <p className="mt-1 text-sm font-medium">{topic.title}</p>
     {topic.search ? <p className="mt-1 text-xs text-slate-600">
@@ -131,9 +131,6 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
         <span className="block">월간 검색 · PC {topic.search.pc ?? "미확인"} / 모바일 {topic.search.mobile ?? "미확인"}</span>}
     </p> : topic.keyword && topic.keyword !== topic.title ? <p className="mt-1 text-xs text-slate-600">기획 키워드 · {topic.keyword}</p> : null}
     {topic.reviewFocus && <p className="mt-1 text-xs leading-5 text-slate-600"><span className="font-medium text-slate-800">확인할 점</span> · {topic.reviewFocus}</p>}
-    {!!topic.evidence?.length && <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-      {topic.evidence.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="text-xs text-blue-800 underline">{source.title}</a>)}
-    </div>}
   </div>;
 }
 
