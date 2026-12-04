@@ -55,7 +55,9 @@ test("Hawaii common and regional queues carry distinct sourced topics without in
   const waikiki = buildHawaiiPlaceTopics("와이키키", [{ keyword: "와이키키 트롤리", provider: "google" }]);
   const hilo = buildHawaiiPlaceTopics("힐로");
   const all = [...common, ...waikiki, ...hilo];
-  assert.equal(all.length, 37);
+  assert.equal(all.length, 41);
+  assert.ok(waikiki.some(topic => topic.id.endsWith("-hanauma-backup")));
+  assert.ok(hilo.some(topic => topic.id.endsWith("-wailuku-both")));
   assert.equal(new Set(all.map(topic => topic.id)).size, all.length);
   assert.ok(all.every(topic => topic.evidence.length > 0));
   assert.equal(waikiki.find(topic => topic.id.endsWith("-trolley")).keyword, "와이키키 트롤리");
