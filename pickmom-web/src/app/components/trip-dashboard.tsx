@@ -181,6 +181,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   const [traveler, setTraveler] = useState<Companion>();
   const [countryCandidates, setCountryCandidates] = useState<CountryCandidate[]>([]);
   const [countryOpen, setCountryOpen] = useState(false);
+  const [travelMonth, setTravelMonth] = useState("");
   const [hotel, setHotel] = useState("");
   const [areaHotels, setAreaHotels] = useState<Record<string, string>>({});
   const [details, setDetails] = useState("");
@@ -240,6 +241,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     setCountryCandidates([]);
     setParentDraft(undefined);
     setTraveler(undefined);
+    setTravelMonth("");
     setHotel("");
     setAreaHotels({});
     setDetails("");
@@ -307,12 +309,12 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         for (const area of areas) {
           if (topicsFor(area).length) continue;
           const areaHotel = areas.length > 1 ? areaHotels[area.region] ?? "" : hotel;
-          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: details.trim(), season: "" })) {
+          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: details.trim(), season: travelMonth })) {
             setError("하위 여행지는 저장했지만 일부 글감을 저장하지 못했어요. 다시 시도해 주세요.");
             return;
           }
         }
-        if (!topicsFor(parent).length && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: "", season: "" }, true)) {
+        if (!topicsFor(parent).length && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: parent.scope === "country" ? "" : details.trim(), season: travelMonth }, true)) {
           setError("하위 지역 글감은 저장했지만 상위 여행지의 전체 글감을 저장하지 못했어요.");
           return;
         }
@@ -327,7 +329,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         destination = updated.find(item => item.id === id);
       }
       if (!destination) throw new Error("Destination missing");
-      if (!onCreatePlan(destination, { region: destination.region, travelers: [traveler], hotel: hotel.trim(), details: details.trim(), season: "" })) {
+      if (!onCreatePlan(destination, { region: destination.region, travelers: [traveler], hotel: hotel.trim(), details: details.trim(), season: travelMonth })) {
         setError("여행지는 저장했지만 글감은 저장하지 못했어요. 다시 시도해 주세요.");
         return;
       }
@@ -459,6 +461,13 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           {linkedRoute && linkedRoute.places.length > 0 && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-blue-950" role="status">
             {linkedRoute.parent} 아래에 {linkedRoute.places.join(", ")}를 연결해요.
           </p>}
+          <label className="grid gap-1 text-sm">
+            여행 예정 월 (선택)
+            <select className={field} value={travelMonth} onChange={event => setTravelMonth(event.target.value)}>
+              <option value="">미정</option>
+              {Array.from({ length: 12 }, (_, index) => (index + 1) + "월").map(month => <option key={month}>{month}</option>)}
+            </select>
+          </label>
           <fieldset><legend className="mb-2 text-sm font-medium">구성원</legend>
             <div className="flex flex-wrap gap-2">{companions.map(item => <label key={item} className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm">
               <input type="radio" name="traveler" required className="accent-blue-700" checked={traveler === item} onChange={() => setTraveler(item)} />

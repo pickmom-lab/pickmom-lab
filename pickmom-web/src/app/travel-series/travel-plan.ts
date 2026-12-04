@@ -64,6 +64,41 @@ export type PlannedTopic = {
   generated: true;
 };
 
+export function buildMonthDecisionTopics(trip: Trip) {
+  const month = trip.season.trim();
+  if (!/^(?:[1-9]|1[0-2])월$/.test(month)) return [];
+
+  const destination = trip.region.trim() + " " + month;
+  const seeds: [string, string, string, string, string][] = [
+    ["daylight", "여행지 결정", destination + " 야외 일정, 비와 해 지는 시간에 맞춰 어디부터 갈까",
+      destination + " 강수 일몰 야외 일정", "평년 강수와 여행일 예보를 구분하고, 일몰 전에 갈 장소와 비가 올 때 갈 실내 장소를 확인하세요."],
+    ["stay", "숙소 예약", destination + " 숙소 예약, 여행일별 최소 숙박일과 무료 취소 마감",
+      destination + " 숙소 최소 숙박일 무료 취소 마감", "공휴일이나 행사와 겹치는지 보고, 같은 객실의 여행일별 최소 숙박일과 취소 조건을 확인하세요."],
+    ["transport", "일정과 예산", destination + " 지역 간 이동, 첫차·막차와 짐 맡기는 시간으로 일정 짜기",
+      destination + " 이동 첫차 막차 짐 보관", "해당 월 운영 시간표와 일행의 짐 조건을 확인하고, 체크아웃부터 체크인까지 이동 시간을 계산하세요."],
+  ];
+  if (/바르셀로나|barcelona/i.test(trip.region) && /마요르카|mallorca/i.test(trip.details)) {
+    seeds[2] = ["transport", "일정과 예산", destination + " 마요르카 이동, 항공편과 페리 중 숙소에 일찍 도착하는 방법",
+      destination + " 마요르카 항공편 페리 운항 시간 이동", "선택한 날짜에 운항하는 편을 확인하고 공항·항구 접근, 수하물 마감, 도착 후 렌터카 영업시간까지 계산하세요."];
+  }
+  if (/웨딩|스냅|촬영/.test(trip.details)) {
+    seeds.push(["photo", "현지 액티비티", destination + " 웨딩 스냅, 일몰에 맞춘 촬영 시작 시간과 우천 대안",
+      destination + " 웨딩 스냅 일몰 촬영 우천", "장소별 일몰 시각, 촬영 허가와 이동 시간, 비나 강풍 시 일정 변경 조건을 확인하세요."]);
+  }
+  if (/렌[트터]\s*카|렌탈 차량/.test(trip.details)) {
+    seeds.push(["rental", "현지 여행", destination + " 렌터카, 도착 시간에 맞는 인수와 영업시간 외 반납 조건",
+      destination + " 렌터카 도착 인수 반납 영업시간", "도착일 영업시간, 영업시간 외 인수·반납 추가 요금, 숙소와 관광지 주차 조건을 확인하세요."]);
+  }
+  if (/골프|라운딩|티타임/.test(trip.details)) {
+    seeds.push(["golf", "현지 액티비티", destination + " 골프 라운딩, 마지막 티타임과 우천 변경 조건",
+      destination + " 골프 티타임 일몰 우천", "골프장별 예약 가능 시각과 해 지는 시간, 우천 취소·변경 기준을 확인하세요."]);
+  }
+  return seeds.map(([id, stage, title, keyword, note]) => ({
+    id: "month-" + id, stage, title, keyword, note, reviewFocus: note,
+    kind: "정보형" as const, status: "예정" as const, generated: true as const,
+  }));
+}
+
 export function buildTravelDecisionTopics(trip: Trip) {
   const region = trip.region.trim();
   const stay = trip.hotel.trim() || region + " 숙소";

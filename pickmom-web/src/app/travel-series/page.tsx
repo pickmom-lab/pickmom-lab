@@ -10,7 +10,7 @@ import { buildEvidenceTopics, inferPreparationStage, keywordTopicKey, topicKey, 
 import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "./hawaii-topic-plan";
 import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
-import { buildPartyRoomTopics, buildTravelDecisionTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
+import { buildMonthDecisionTopics, buildPartyRoomTopics, buildTravelDecisionTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
 import { editorialTargets, selectEditorialBatch } from "./editorial-batch";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; queueBatch?: number; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ResearchSource = { url: string; title: string };
@@ -62,8 +62,22 @@ function classifyLegacyFlight(topic: Topic): Topic {
     : topic;
 }
 
-function refreshPhuQuocTopics(seriesId: string, existing: Topic[], signals: SearchSignal[] = []): Topic[] {
-  const curated = buildPhuQuocTopics(signals);
+function phuQuocTopicsFor(trip: Trip, signals: SearchSignal[] = []): Topic[] {
+  const curated: Topic[] = buildPhuQuocTopics(signals);
+  for (const topic of buildMonthDecisionTopics(trip)) {
+    const index = curated.findIndex(candidate => candidate.kind === topic.kind && candidate.stage === topic.stage && !candidate.id.startsWith("month-"));
+    const replacement = index >= 0 ? index : curated.findIndex(candidate =>
+      candidate.kind === topic.kind && !candidate.id.startsWith("month-") &&
+      curated.filter(other => other.stage === candidate.stage).length > 1,
+    );
+    if (replacement >= 0) curated[replacement] = topic;
+    else curated.push(topic);
+  }
+  return curated;
+}
+
+function refreshPhuQuocTopics(seriesId: string, trip: Trip, existing: Topic[], signals: SearchSignal[] = []): Topic[] {
+  const curated = phuQuocTopicsFor(trip, signals);
   const existingById = new Map(existing.map(topic => [topic.id, topic]));
   const curatedIds = new Set(curated.map(topic => topic.id));
   const preserved = existing.filter(topic => !curatedIds.has(topic.id) && (
@@ -74,7 +88,7 @@ function refreshPhuQuocTopics(seriesId: string, existing: Topic[], signals: Sear
   return [...curated.map(topic => {
     const prior = existingById.get(topic.id);
     if (!prior) return topic;
-    const search = topicKey(prior.search?.keyword ?? "") === topicKey(topic.keyword) ? prior.search : undefined;
+    const search = topicKey(prior.search?.keyword ?? "") === topicKey(topic.keyword ?? "") ? prior.search : undefined;
     if (prior.edited || prior.priority || prior.status === "완료") {
       return { ...prior, reviewFocus: prior.title === topic.title ? topic.reviewFocus : undefined,
         search: prior.title === topic.title ? topic.search ?? search : prior.search };
@@ -191,7 +205,7 @@ export default function IndependentTravelSeries() {
         const linkedGroup = Boolean(destination.parentId) || destinations.some(item => item.parentId === destination.id);
         const enriched = appendResearchTopics(entry.topics, evidenceTopics(trip, entry.signals ?? []));
         const topics = isPhuQuoc(destination.region)
-          ? refreshPhuQuocTopics(entry.id, entry.topics, entry.signals)
+          ? refreshPhuQuocTopics(entry.id, trip, entry.topics, entry.signals)
           : appendMissingStudioTopics(trip, enriched.map(classifyLegacyFlight), linkedGroup);
         if (JSON.stringify(topics) === JSON.stringify(entry.topics)) return entry;
         changed = true;
@@ -283,8 +297,8 @@ export default function IndependentTravelSeries() {
     });
     const current = currentWorkspace.current;
     const initialTopics = isPhuQuoc(destination.region)
-      ? [...buildPhuQuocTopics(), ...topics.filter(topic => topic.id === "activity-golf" || topic.id === "activity-kids")]
-      : appendMissingStudioTopics(trip, mergeResearchTopics(topics, evidenceTopics(trip, [])), linkedGroup);
+      ? [...phuQuocTopicsFor(trip), ...topics.filter(topic => topic.id === "activity-golf" || topic.id === "activity-kids")]
+      : appendMissingStudioTopics(trip, [...buildMonthDecisionTopics(trip), ...mergeResearchTopics(topics, evidenceTopics(trip, []))], linkedGroup);
     const series: Series = { id: seriesId, title: destination.region + " 여행 글감", region: destination.region, destinationId: destination.id, trip, topics: initialTopics };
     if (!save({
       ...current, series: [series, ...current.series], activeId: seriesId,
@@ -369,6 +383,7 @@ export default function IndependentTravelSeries() {
           "구성원 " + (trip.travelers.map(member => partyName(member) + " (" + partyCountLabel(member) + ")").join(", ") || "미정"),
           "성인 3명 또는 성인 4명 이상이면 성인 정원, 실제 침대, 추가 침대, 대형 객실과 복수 객실 비교를 우선하세요. 입력 인원은 여행 일행 기준이며 숙소 정원이나 아동 나이는 공식 확인 전 단정하지 마세요.",
           trip.hotel ? "숙소 " + trip.hotel : "숙소 미정. 지역별 숙소 선택과 이동·시설 비교를 조사.",
+          trip.season ? "여행 예정 월 " + trip.season + ". 해당 월의 운영 일정, 도보·차량 이동, 공휴일·행사, 예약 및 취소 조건을 공식 출처로 확인해 구체적인 글감으로 만들고, 촬영은 일몰과 우천 대안까지 확인하세요. 지역별 교통편과 렌터카 조건은 해당하는 경우에만 다루며 날짜·요금·기상은 확인 전 단정하지 마세요." : "",
           "관심 활동 또는 여행 메모 " + (trip.details || "미입력. 목적지 공식 관광 안내에서 여행 준비와 체험 후보를 조사."),
           "주제마다 하나의 구매 결정 질문을 해결하세요. 객실 정원·침대 질문은 한 편으로 묶고, 총액 또는 조식, 위치 또는 이동, 실제 대안 비교는 별개로 구성하세요. 숙소를 지정한 경우 항공·일반 일정·준비물 같은 범용 주제는 제외하세요.",
         ].join("\n") }),
@@ -399,7 +414,7 @@ export default function IndependentTravelSeries() {
         }];
       }) : [];
       const topics = isPhuQuoc(destination.region)
-        ? refreshPhuQuocTopics(target.id, target.topics, signals)
+        ? refreshPhuQuocTopics(target.id, trip, target.topics, signals)
         : appendMissingStudioTopics(trip, appendResearchTopics(target.topics, [...researched, ...webTopics]), linkedGroup);
       const saved = save({ ...current, series: current.series.map(item => item.id === id ? { ...item, signals, sources: sources.length ? sources : item.sources, topics } : item) });
       const matched = topics.filter(topic => topic.search).length;
