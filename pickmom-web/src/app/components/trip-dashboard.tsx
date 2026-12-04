@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
 import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
@@ -38,6 +38,8 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, researchFor }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
+  const [created, setCreated] = useState<TripDestination>();
+  const createdAction = useRef<HTMLButtonElement>(null);
   const [section, setSection] = useState<Section>("개요");
   const [stage, setStage] = useState<number>();
   const [country, setCountry] = useState("");
@@ -50,6 +52,10 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (created) createdAction.current?.focus();
+  }, [created]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -107,8 +113,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         setError("여행지는 저장했지만 글감은 저장하지 못했어요. 다시 시도해 주세요.");
         return;
       }
-      open(destination);
-      setSection("글감");
+      setCreated(destination);
       setAdding(false);
       setRegion("");
       setCountry("");
@@ -133,6 +138,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
     try {
       await deleteDestination(item.id);
       setDestinations(previous => previous.filter(destination => destination.id !== item.id));
+      setCreated(previous => previous?.id === item.id ? undefined : previous);
       setSelected(undefined);
       sessionStorage.removeItem(activeDestinationKey);
       if (!onDeletePlan(item)) setError("여행지와 사진을 삭제했어요. 브라우저에 저장된 일부 글감과 기록을 지우지 못했어요.");
@@ -148,6 +154,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const planned = topics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작");
   const isNhaTrang = selected?.id === nhaTrang.id;
   const research = selected ? researchFor(selected) : undefined;
+  const createdName = created?.scope === "country" ? `${created.country} 전체` : [created?.country, created?.region].filter(Boolean).join(" ");
   const countryProject = selected?.scope === "country";
   const localProjects = countryProject ? destinations.filter(item => item.country === selected?.country && item.scope !== "country") : [];
   const parentProject = selected && !countryProject ? destinations.find(item => item.country === selected.country && item.scope === "country") : undefined;
@@ -168,8 +175,23 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-lg font-semibold">관리 중인 여행시리즈</h3>
         <div className="flex gap-2"><button className={secondary} onClick={onManageSeries}>저장된 연재 관리</button>
-          <button className={primary} onClick={() => setAdding(value => !value)}>{adding ? "닫기" : "여행지 추가"}</button></div>
+          <button className={primary} onClick={() => {
+            setCreated(undefined);
+            setAdding(value => !value);
+          }}>{adding ? "닫기" : "여행지 추가"}</button></div>
       </div>
+      {created && <section aria-label="여행지 생성 완료" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-200 bg-sky-50 p-5">
+        <div role="status">
+          <p className="font-semibold text-blue-950">{createdName} 여행지를 만들었어요</p>
+          <p className="mt-1 text-sm text-slate-700">글감 후보 {topicsFor(created).length}편이 준비됐어요.</p>
+          {researchFor(created).message && <p className="mt-1 text-xs text-slate-600">{researchFor(created).message}</p>}
+        </div>
+        <button ref={createdAction} type="button" className={primary} onClick={() => {
+          open(created);
+          setSection("글감");
+          setCreated(undefined);
+        }}>글감 보기</button>
+      </section>}
       {adding && <Panel title="새 여행지">
         <form className="space-y-4" onSubmit={event => event.preventDefault()}>
           <div className="grid gap-3 sm:grid-cols-2">
