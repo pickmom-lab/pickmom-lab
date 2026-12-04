@@ -19,7 +19,7 @@ export function partyCountLabel(member: Companion) {
 }
 
 export function partyName(member: Companion) {
-  return member === "성인 3인 이상" ? "성인 3명" : member;
+  return member === "성인 3인 이상" ? "성인 3명 이상" : member;
 }
 
 export type Trip = {
