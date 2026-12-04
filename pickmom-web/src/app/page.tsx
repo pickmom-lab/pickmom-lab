@@ -349,19 +349,20 @@ export default function Home() {
               </section>
             </>
           )}
-          {page === "travel-publication" && <header className="mx-auto mb-4 max-w-5xl rounded-2xl border bg-white p-4">
+          {page === "travel-publication" && <header className="mx-auto mb-5 max-w-5xl">
             <h2 className="text-xl font-semibold">글감 관리</h2>
-            <div role="group" aria-label="글감 종류" className="mt-3 flex gap-2">
-              <button type="button" aria-pressed={ideaTab === "travel"} onClick={() => setIdeaTab("travel")} className={`rounded-lg px-4 py-2 text-sm ${ideaTab === "travel" ? "bg-[#665174] font-semibold text-white" : "border text-[#665174]"}`}>여행</button>
-              <button type="button" aria-pressed={ideaTab === "products"} onClick={() => setIdeaTab("products")} className={`rounded-lg px-4 py-2 text-sm ${ideaTab === "products" ? "bg-[#665174] font-semibold text-white" : "border text-[#665174]"}`}>상품 판매</button>
+            <div role="group" aria-label="글감 종류" className="mt-4 flex gap-6 border-b border-[#E6DFE9]">
+              {([{ id: "travel", label: "여행" }, { id: "products", label: "상품 판매" }] as const).map(({ id, label }) => (
+                <button key={id} type="button" aria-pressed={ideaTab === id} onClick={() => setIdeaTab(id)} className={`-mb-px border-b-2 px-1 pb-3 pt-1 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#665174] ${ideaTab === id ? "border-[#665174] font-semibold text-[#493A54]" : "border-transparent text-[#6F6575] hover:text-[#493A54]"}`}>{label}</button>
+              ))}
             </div>
           </header>}
 
           {(page === "travel" || page === "travel-publication") && <div hidden={page === "travel-publication" && ideaTab === "products"}><TravelSeriesStudio
             view={page === "travel" ? "planner" : "publication"}
-            onChangeView={(view) => {
-              if (view === "publication") setIdeaTab("travel");
-              navigate(view === "planner" ? "travel" : "travel-publication");
+            onOpenPublication={() => {
+              setIdeaTab("travel");
+              navigate("travel-publication");
             }}
             postsByTopic={travelPosts}
             onSelectTopic={(topic) => {

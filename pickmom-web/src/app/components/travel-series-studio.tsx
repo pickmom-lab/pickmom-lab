@@ -42,7 +42,7 @@ type TravelSeries = {
 
 type Props = {
   view: "planner" | "publication";
-  onChangeView: (view: "planner" | "publication") => void;
+  onOpenPublication: () => void;
   postsByTopic: ReadonlyMap<string, { status: string; title: string; url?: string }>;
   onSelectTopic: (topic: { title: string; keyword: string; purpose: string; researchBrief: string; travel: TravelContext }) => void;
 };
@@ -143,7 +143,7 @@ function makeTopics(series: Omit<TravelSeries, "topics">): TravelTopic[] {
 
   return topics.map((topic, index) => ({ ...topic, id: `${Date.now()}-${index}`, status: "아이디어" }));
 }
-export default function TravelSeriesStudio({ onSelectTopic, view, onChangeView, postsByTopic }: Props) {
+export default function TravelSeriesStudio({ onSelectTopic, view, onOpenPublication, postsByTopic }: Props) {
   const [destination, setDestination] = useState("");
   const [season, setSeason] = useState("");
   const [companions, setCompanions] = useState<string[]>([]);
@@ -305,13 +305,6 @@ export default function TravelSeriesStudio({ onSelectTopic, view, onChangeView, 
   const next = rows.find((row) => row.status !== "발행 완료");
 
   if (view === "publication") return <section className="mx-auto max-w-5xl space-y-5 pb-8">
-    <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-5">
-      <div>
-        <h3 className="font-semibold">여행 글감</h3>
-        <p className="mt-1 text-sm text-[#665869]">여행지별로 선택한 글을 순서대로 작성하고 발행 기록을 관리해요.</p>
-      </div>
-      <button type="button" onClick={() => onChangeView("planner")} className="rounded-lg border px-3 py-2 text-sm text-[#665174]">여행에서 글감 선택</button>
-    </header>
     {!loaded ? <p role="status" className="p-4 text-sm">발행 목록을 불러오고 있어요.</p> : !rows.length ? <p className="rounded-2xl border bg-white p-5 text-sm">여행시리즈에서 글감을 선택하면 여기에 표시돼요.</p> : <>
       <label className="block text-xs text-[#665869]">여행지
         <select value={currentDestination} onChange={(event) => setPublicationDestination(event.target.value)} className="ml-2 rounded-lg border bg-white p-2 text-sm">
@@ -371,7 +364,7 @@ export default function TravelSeriesStudio({ onSelectTopic, view, onChangeView, 
         {!activeSeries ? <div className="rounded-2xl border border-dashed border-[#DED6E3] bg-white p-10 text-center"><p className="text-sm font-semibold text-[#665174]">아직 만든 여행 시리즈가 없어요.</p><p className="mt-2 text-xs text-[#918995]">왼쪽에 여행지를 입력하고 제목을 만들어 보세요.</p></div> : <>
           <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{activeSeries.destination} 콘텐츠 제목</h3><p className="mt-1 text-xs text-[#918995]">{activeSeries.season || "시기 미정"} · {describeCompanions(activeSeries.companions) || "동행 미선택"} · 이용 방식: {activeSeries.travelMode}</p></div><span className="rounded-full bg-[#F5F1F6] px-3 py-1 text-[10px] text-[#715B80]">{displayedTopics.length}개 주제</span></div>
-            <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => { setPublicationDestination(activeSeries.destination); onChangeView("publication"); }} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">글감 관리 {selectedCount > 0 ? `(${selectedCount}) ` : ""}→</button><button onClick={() => void researchKeywords(activeSeries)} disabled={Boolean(researchingId)} className="rounded-lg border px-3 py-2 text-xs text-[#665174] disabled:opacity-50">관련 키워드 더 찾기</button></div>
+            <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => { setPublicationDestination(activeSeries.destination); onOpenPublication(); }} className="rounded-lg bg-[#665174] px-3 py-2 text-xs font-semibold text-white">글감 관리 {selectedCount > 0 ? `(${selectedCount}) ` : ""}→</button><button onClick={() => void researchKeywords(activeSeries)} disabled={Boolean(researchingId)} className="rounded-lg border px-3 py-2 text-xs text-[#665174] disabled:opacity-50">관련 키워드 더 찾기</button></div>
           </div>
           {researchingId === activeId && <p role="status" className="text-xs text-[#665174]">관련 검색어와 글감을 찾고 있어요.</p>}
           {researchStatus?.id === activeId && <p role="status" className="text-xs text-[#665174]">{researchStatus.message} 기본 추천 글감은 계속 사용할 수 있어요.</p>}
