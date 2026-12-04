@@ -235,8 +235,8 @@ export default function Home() {
     { id: "writing" as const, label: "글쓰기", icon: "✎" },
     { id: "calendar" as const, label: "캘린더", icon: "▦" },
     { id: "keywords" as const, label: "트렌드", icon: "⌕" },
-    { id: "travel" as const, label: "여행 시리즈", icon: "✈" },
-    { id: "travel-publication" as const, label: "발행 관리", icon: "☷" },
+    { id: "travel" as const, label: "여행", icon: "✈" },
+    { id: "travel-publication" as const, label: "판매", icon: "☷" },
     { id: "templates" as const, label: "인기글 분석·템플릿", icon: "▤" },
   ];
 
@@ -364,8 +364,8 @@ export default function Home() {
 
           {page === "writing" && <>
             {returnToTravelPublication && <button type="button" onClick={() => {
-              if (window.confirm("저장하지 않은 수정이 있다면 사라져요. 발행 관리로 돌아갈까요?")) navigate("travel-publication");
-            }} className="mb-3 rounded-lg border px-3 py-2 text-xs font-semibold text-[#665174]">← 발행 관리</button>}
+              if (window.confirm("저장하지 않은 수정이 있다면 사라져요. 판매로 돌아갈까요?")) navigate("travel-publication");
+            }} className="mb-3 rounded-lg border px-3 py-2 text-xs font-semibold text-[#665174]">← 판매</button>}
             <WritingStudio
               key={editingId ?? "new"}
               initialKeyword={draftInput.keyword}
