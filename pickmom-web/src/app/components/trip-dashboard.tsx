@@ -9,7 +9,7 @@ import { companions, kinds, partyCountLabel, partyName, type Trip, type Companio
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
-type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
+type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; queueBatch?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ProjectTopic = DashboardTopic & { owner: TripDestination };
 type Props = {
   topicsFor: (destination: TripDestination) => DashboardTopic[];
@@ -66,7 +66,7 @@ function StageTopics({ topics, showRegion, onOpen }: {
   showRegion: boolean;
   onOpen: Props["onWrite"];
 }) {
-  if (!topics.length) return <p className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600">이 단계에 작성 예정으로 등록한 글감이 없어요.</p>;
+  if (!topics.length) return <p className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600">아직 등록한 글감이 없어요.</p>;
   return <ul className="divide-y divide-slate-100 border-t border-slate-200">
     {topics.map(topic => <li key={topic.id} className="px-4 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -396,7 +396,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     ? destinations.find(item => item.id === selected.parentId) ?? destinations.find(item => item.country === selected.country && item.scope === "country")
     : undefined;
   const activeStyle = selected ? travelStyles[selected.region] : undefined;
-  const unclassified = planned.filter(topic => topic.stage === undefined);
+  const latestBatch = allTopics.reduce((latest, topic) => Math.max(latest, topic.queueBatch ?? 0), 0);
+  const overviewTopics = latestBatch ? planned.filter(topic => topic.queueBatch === latestBatch) : allTopics;
+  const unclassified = overviewTopics.filter(topic => topic.stage === undefined);
 
   return <section className="mx-auto max-w-6xl space-y-5 pb-8" aria-label="PICKMOM TRIP STUDIO">
     <header className={`overflow-hidden rounded-[2rem] bg-gradient-to-br px-6 py-9 text-white shadow-lg shadow-blue-950/10 md:px-10 md:py-12 ${(activeStyle ?? defaultTravelStyle).hero}`}>
@@ -551,10 +553,11 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           <button type="button" className={secondary + " mt-3"} onClick={() => { setFilterProjectId(""); setSection("글감"); }}>통합 글감 전체 보기</button>
         </Panel>}
         <Panel title="여행 준비 7단계">
-          {planned.length === 0 && <p className="mb-3 text-sm text-slate-600">글감에서 작성 예정으로 등록하면 해당 단계에 표시돼요.</p>}
+          {latestBatch > 0 && overviewTopics.length === 0 &&
+            <p className="mb-3 text-sm text-slate-600">마지막으로 저장한 글감 중 작성 대기 중인 글감이 없어요.</p>}
           <ol aria-label="여행 준비 순서" className="ml-4 border-l-2 border-slate-200">
             {travelStages.map((label, index) => {
-              const entries = planned.filter(topic => topic.stage === index);
+              const entries = overviewTopics.filter(topic => topic.stage === index);
               return <li key={label} className="relative pb-3 pl-6 last:pb-0">
                 <span aria-hidden="true" className={`absolute -left-[17px] top-2 grid h-8 w-8 place-items-center rounded-full text-sm font-semibold text-white ring-4 ring-white ${travelStyle(selected.region).milestone}`}>{index + 1}</span>
                 <details open={entries.length > 0} className="group rounded-xl border border-slate-200 bg-white">
