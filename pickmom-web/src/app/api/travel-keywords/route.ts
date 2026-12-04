@@ -1,0 +1,64 @@
+import { createHmac } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { topicKey, travelSearchAliases, travelSearchSubject, type SearchSignal } from "../../travel-series/travel-topic-evidence";
+
+const googleEndpoint = "https://suggestqueries.google.com/complete/search";
+
+async function googleSuggestions(query: string): Promise<SearchSignal[]> {
+  const url = new URL(googleEndpoint);
+  url.search = new URLSearchParams({ client: "firefox", hl: /[가-힣]/.test(query) ? "ko" : "en", gl: "kr", q: query }).toString();
+  const response = await fetch(url, { signal: AbortSignal.timeout(4500), next: { revalidate: 21600 } });
+  if (!response.ok) return [];
+  const result: unknown = await response.json();
+  if (!Array.isArray(result) || !Array.isArray(result[1])) return [];
+  return result[1].flatMap((keyword: unknown) => typeof keyword === "string" && keyword.length <= 150 ? [{ keyword, provider: "google" }] : []);
+}
+
+function monthlyCount(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  return typeof value === "string" && /^<?\s*\d+$/.test(value) ? value : undefined;
+}
+
+async function naverSuggestions(subject: string): Promise<SearchSignal[]> {
+  const apiKey = process.env.NAVER_SEARCHAD_API_KEY?.trim();
+  const secret = process.env.NAVER_SEARCHAD_SECRET_KEY?.trim();
+  const customer = process.env.NAVER_SEARCHAD_CUSTOMER_ID?.trim();
+  if (!apiKey || !secret || !customer) return [];
+  const url = new URL("https://api.searchad.naver.com/keywordstool");
+  url.search = new URLSearchParams({ hintKeywords: subject.replace(/\s+/g, ""), showDetail: "1" }).toString();
+  const timestamp = Date.now().toString();
+  const signature = createHmac("sha256", secret).update(`${timestamp}.GET.${url.pathname}`).digest("base64");
+  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(4500), headers: {
+    "X-API-KEY": apiKey, "X-Customer": customer, "X-Timestamp": timestamp, "X-Signature": signature,
+  } });
+  if (!response.ok) return [];
+  const data = await response.json() as { keywordList?: { relKeyword?: string; monthlyPcQcCnt?: unknown; monthlyMobileQcCnt?: unknown }[] };
+  return (data.keywordList ?? []).flatMap(({ relKeyword, monthlyPcQcCnt, monthlyMobileQcCnt }) =>
+    typeof relKeyword === "string" && relKeyword.length <= 150
+      ? [{ keyword: relKeyword, provider: "naver", pc: monthlyCount(monthlyPcQcCnt), mobile: monthlyCount(monthlyMobileQcCnt) }]
+      : []);
+}
+
+export async function GET(request: NextRequest) {
+  const region = request.nextUrl.searchParams.get("region")?.trim().slice(0, 60) ?? "";
+  const hotel = request.nextUrl.searchParams.get("hotel")?.trim().slice(0, 120) ?? "";
+  const subject = travelSearchSubject(hotel, region);
+  const subjectKey = topicKey(subject);
+  if (subjectKey.length < 2) return NextResponse.json({ signals: [] });
+
+  const suffixes = hotel ? ["", " 조", " 리", " 객", " 주", " 수", " 비교"] : ["", " 호텔", " 가족 숙소", " 공항", " 골프", " 키즈"];
+  const aliases = travelSearchAliases(subject);
+  const keys = aliases.map(topicKey);
+  const queries = [...suffixes.map(suffix => subject + suffix), ...aliases.slice(1)];
+  const results = await Promise.allSettled([naverSuggestions(subject), ...queries.map(googleSuggestions)]);
+  const distinct = new Map<string, SearchSignal>();
+  for (const result of results) {
+    if (result.status !== "fulfilled") continue;
+    for (const signal of result.value) {
+      const key = topicKey(signal.keyword);
+      if (!keys.some(subjectAlias => key.includes(subjectAlias)) || keys.includes(key) || distinct.has(key)) continue;
+      distinct.set(key, signal);
+    }
+  }
+  return NextResponse.json({ signals: [...distinct.values()].slice(0, 60) });
+}

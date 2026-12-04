@@ -7,8 +7,9 @@ import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
 import { companions, partyCountLabel, partyName, type Trip, type Companion } from "../travel-series/travel-plan";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, suggestedRegions } from "./trip-geography";
+import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
-type DashboardTopic = { id: string; title: string; status: string; stage?: number; intent: string; keyword?: string };
+type DashboardTopic = { id: string; title: string; status: string; stage?: number; intent: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type Props = {
   topicsFor: (destination: TripDestination) => DashboardTopic[];
   publishedFor: (destination: TripDestination) => number;
@@ -17,7 +18,8 @@ type Props = {
   onManageSeries: () => void;
   onCreatePlan: (destination: TripDestination, trip: Trip) => boolean;
   onDeletePlan: (destination: TripDestination) => boolean;
-  researchFor: (destination: TripDestination) => { message?: string; sources: { url: string; title: string }[] };
+  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; canRefresh: boolean; pending: boolean };
+  onRefreshResearch: (destination: TripDestination) => void;
 };
 
 const tabs = ["개요", "글감", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
@@ -35,7 +37,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   </section>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, researchFor }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan, onManageSeries, onCreatePlan, onDeletePlan, researchFor, onRefreshResearch }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [created, setCreated] = useState<TripDestination>();
@@ -289,9 +291,21 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
         <div className="mb-4 flex flex-wrap gap-2">
           {stage !== undefined && <button className={secondary} onClick={() => setStage(undefined)}>전체 글감</button>}
           <button className={primary} onClick={() => onPlan(selected, stage)}>글감 기획</button>
+          {research?.canRefresh && <button type="button" disabled={research.pending} className={secondary + " disabled:opacity-50"} onClick={() => onRefreshResearch(selected)}>{research.pending ? "검색어 확인 중…" : "검색어로 글감 다시 조사"}</button>}
         </div>
         <ul className="divide-y">{topics.filter(topic => stage === undefined || topic.stage === stage).map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-          <div><p className="text-xs text-blue-800">{topic.status}</p><p className="mt-1 text-sm font-medium">{topic.title}</p>{topic.keyword && <p className="mt-1 text-xs text-slate-600">키워드 · {topic.keyword}</p>}</div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-blue-800">{topic.status}{topic.evidence?.length ? " · 공식 자료" : ""}</p>
+            <p className="mt-1 text-sm font-medium">{topic.title}</p>
+            {topic.search ? <p className="mt-1 text-xs text-slate-600">
+              {topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}
+              {topic.search.provider === "naver" && (topic.search.pc !== undefined || topic.search.mobile !== undefined) &&
+                <span className="block">월간 검색 · PC {topic.search.pc ?? "미확인"} / 모바일 {topic.search.mobile ?? "미확인"}</span>}
+            </p> : topic.keyword && topic.keyword !== topic.title ? <p className="mt-1 text-xs text-slate-600">기획 키워드 · {topic.keyword}</p> : null}
+            {!!topic.evidence?.length && <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              {topic.evidence.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="text-xs text-blue-800 underline">{source.title}</a>)}
+            </div>}
+          </div>
           <button className={secondary} onClick={() => onWrite(selected, topic.id)}>글감 열기</button>
         </li>)}</ul>
         {!topics.some(topic => stage === undefined || topic.stage === stage) && <p className="text-sm text-[#665174]">아직 등록된 글감이 없어요.</p>}

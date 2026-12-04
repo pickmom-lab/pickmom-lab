@@ -4,6 +4,25 @@ import { destinationId, nhaTrang } from "../src/app/components/trip-photo-librar
 import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-plan.ts";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, suggestedRegions } from "../src/app/components/trip-geography.ts";
 import { buildPartyRoomTopics, partyComposition } from "../src/app/travel-series/travel-plan.ts";
+import { buildEvidenceTopics, topicIntent } from "../src/app/travel-series/travel-topic-evidence.ts";
+
+test("hotel suggestions become distinct decision topics and retain the actual observed search phrase", () => {
+  const hotel = "Sheraton Princess Kaiulani Waikiki Beach";
+  const observed = [
+    { keyword: "쉐라톤 프린세스 카이울라니 조식", provider: "google" },
+    { keyword: "쉐라톤 프린세스 카이울라니 조식 가격", provider: "google" },
+    { keyword: "쉐라톤 프린세스 카이울라니 위치", provider: "google" },
+    { keyword: "sheraton princess kaiulani parking", provider: "google" },
+  ];
+  const topics = buildEvidenceTopics(hotel, "하와이", observed, 2, 2);
+  assert.equal(topics.filter(topic => topicIntent(topic.title) === "breakfast").length, 1);
+  assert.equal(topics.find(topic => topic.id === "evidence-breakfast").keyword, observed[0].keyword);
+  assert.equal(topics.find(topic => topic.id === "evidence-parking").keyword, observed[3].keyword);
+  assert.ok(topics.find(topic => topic.id === "evidence-occupancy").evidence[0].url.includes("marriott.com"));
+  assert.equal(topics.find(topic => topic.id === "evidence-fee").search, undefined);
+  assert.ok(topics.every(topic => !/항공권|준비물/.test(topic.title)));
+  assert.deepEqual(buildEvidenceTopics("Unverified Example Hotel", "하와이", []), []);
+});
 
 test("a country itinerary and its local projects have separate collections", () => {
   assert.equal(countryForWholeProject("Switzerland"), "스위스");
