@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { destinationId, nhaTrang } from "../src/app/components/trip-photo-library.ts";
 import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-plan.ts";
+import { countryOptions, knownCountriesForRegion, suggestedRegions } from "../src/app/components/trip-geography.ts";
+
+test("European destinations and Asian destinations can infer their country by region alone", () => {
+  assert.ok(countryOptions.length >= 249);
+  assert.deepEqual(knownCountriesForRegion("  파리 "), ["프랑스"]);
+  assert.deepEqual(knownCountriesForRegion("인터라켄"), ["스위스"]);
+  assert.deepEqual(knownCountriesForRegion("푸꾸옥"), ["베트남"]);
+  assert.deepEqual(knownCountriesForRegion("확인되지 않은 장소"), []);
+  assert.ok(suggestedRegions("이탈리아").includes("로마"));
+});
 
 test("country and region together identify a photo collection", () => {
   assert.equal(destinationId(" 베트남 ", "나트랑"), nhaTrang.id);

@@ -6,6 +6,7 @@ import { destinationId, listDestinations, nhaTrang, saveDestination, type TripDe
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
 import { companions, type Trip, type Companion } from "../travel-series/travel-plan";
+import { countryOptions, knownCountriesForRegion, suggestedRegions } from "./trip-geography";
 
 type DashboardTopic = { id: string; title: string; status: string; stage?: number; intent: string; keyword?: string };
 type Props = {
@@ -24,12 +25,7 @@ const field = "min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 t
 const secondary = "rounded-xl border border-blue-100 bg-white px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50";
 const primary = "rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-50";
 const activeDestinationKey = "pickmom-trip-studio-active";
-const places: Record<string, string[]> = {
-  베트남: ["나트랑", "푸꾸옥", "다낭", "하노이"], 호주: ["시드니", "멜버른", "골드코스트"],
-  미국: ["하와이", "로스앤젤레스", "뉴욕"], 일본: ["오사카", "도쿄", "후쿠오카"],
-  태국: ["방콕", "푸껫", "치앙마이"], 인도네시아: ["발리", "자카르타"],
-  대만: ["타이베이", "가오슝"], 싱가포르: ["싱가포르"], 대한민국: ["제주", "부산", "서울"],
-};
+type CountryCandidate = { country: string; label: string };
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm md:p-6">
@@ -45,7 +41,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
   const [stage, setStage] = useState<number>();
   const [country, setCountry] = useState("");
   const [region, setRegion] = useState("");
-  const [travelers, setTravelers] = useState<Companion[]>([]);
+  const [traveler, setTraveler] = useState<Companion>();
+  const [countryCandidates, setCountryCandidates] = useState<CountryCandidate[]>([]);
+  const [countryOpen, setCountryOpen] = useState(false);
   const [hotel, setHotel] = useState("");
   const [details, setDetails] = useState("");
   const [adding, setAdding] = useState(false);
@@ -67,28 +65,50 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
     setStage(undefined);
   }
 
-  async function add(createPlan: boolean) {
+  async function add() {
+    if (!traveler || !region.trim()) return;
     setSaving(true);
     setError("");
     try {
-      const id = destinationId(country, region);
+      let resolvedCountry = country.trim();
+      if (!resolvedCountry) {
+        const known = knownCountriesForRegion(region);
+        if (known.length === 1) {
+          resolvedCountry = known[0];
+        } else {
+          const response = await fetch("/api/travel-geography?" + new URLSearchParams({ region: region.trim() }));
+          const result = response.ok ? await response.json() as { candidates: CountryCandidate[]; exactCountry?: string } : undefined;
+          if (result?.exactCountry) {
+            resolvedCountry = result.exactCountry;
+          } else {
+            setCountryCandidates(result?.candidates ?? []);
+            setCountryOpen(true);
+            setError(result?.candidates.length ? "지역 이름이 비슷한 곳이 있어요. 여행할 국가를 골라 주세요." : "이 지역의 국가를 확인할 수 없어요. 국가를 선택해 주세요.");
+            return;
+          }
+        }
+      }
+      const id = destinationId(resolvedCountry, region);
       let destination = destinations.find(item => item.id === id);
       if (!destination) {
-        await saveDestination(country, region);
+        await saveDestination(resolvedCountry, region);
         const updated = await listDestinations();
         setDestinations(updated);
         destination = updated.find(item => item.id === id);
       }
       if (!destination) throw new Error("Destination missing");
-      if (createPlan && !onCreatePlan(destination, { region: destination.region, travelers, hotel: hotel.trim(), details: details.trim(), season: "" })) {
+      if (!onCreatePlan(destination, { region: destination.region, travelers: [traveler], hotel: hotel.trim(), details: details.trim(), season: "" })) {
         setError("여행지는 저장했지만 글감은 저장하지 못했어요. 다시 시도해 주세요.");
         return;
       }
       open(destination);
-      if (createPlan) setSection("글감");
+      setSection("글감");
       setAdding(false);
       setRegion("");
-      setTravelers([]);
+      setCountry("");
+      setCountryOpen(false);
+      setCountryCandidates([]);
+      setTraveler(undefined);
       setHotel("");
       setDetails("");
     } catch {
@@ -122,20 +142,25 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
           <button className={primary} onClick={() => setAdding(value => !value)}>{adding ? "닫기" : "여행지 추가"}</button></div>
       </div>
       {adding && <Panel title="새 여행지">
-        <form className="space-y-4" onSubmit={event => {
-          event.preventDefault();
-          const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-          void add(submitter?.value !== "save");
-        }}>
+        <form className="space-y-4" onSubmit={event => { event.preventDefault(); void add(); }}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm">국가<input className={field} required list="studio-countries" value={country} maxLength={60} onChange={event => setCountry(event.target.value)} placeholder="예: 베트남, 호주, 미국" /></label>
-            <datalist id="studio-countries">{Array.from(new Set([...Object.keys(places), ...destinations.map(item => item.country)])).map(name => <option key={name} value={name} />)}</datalist>
-            <label className="grid gap-1 text-sm">지역<input className={field} required list="studio-regions" value={region} maxLength={60} onChange={event => setRegion(event.target.value)} placeholder="예: 나트랑, 푸꾸옥, 하와이" /></label>
-            <datalist id="studio-regions">{(places[country.trim()] ?? []).map(name => <option key={name} value={name} />)}</datalist>
+            <label className="grid gap-1 text-sm">지역<input className={field} required disabled={saving} list="studio-regions" value={region} maxLength={60} onChange={event => {
+              setRegion(event.target.value);
+              setCountryCandidates([]);
+              setError("");
+            }} placeholder="예: 푸꾸옥, 파리, 인터라켄" /></label>
+            <datalist id="studio-regions">{suggestedRegions(country).map(name => <option key={name} value={name} />)}</datalist>
+            {countryOpen ? <label className="grid gap-1 text-sm">국가
+              <select className={field} value={country} disabled={saving} onChange={event => setCountry(event.target.value)}>
+                <option value="">자동으로 찾기</option>
+                {countryCandidates.length > 0 && <optgroup label="지역 검색 결과">{countryCandidates.map(item => <option key={item.country} value={item.country}>{item.label}</option>)}</optgroup>}
+                <optgroup label="전체 국가 및 지역">{Array.from(new Set([...countryOptions, ...destinations.map(item => item.country)])).filter(name => !countryCandidates.some(item => item.country === name)).map(name => <option key={name} value={name}>{name}</option>)}</optgroup>
+              </select>
+            </label> : <div className="self-end text-sm text-slate-600">지역 이름으로 국가를 찾아요. <button type="button" className="text-blue-800 underline" onClick={() => setCountryOpen(true)}>국가 직접 선택</button></div>}
           </div>
           <fieldset><legend className="mb-2 text-sm font-medium">동행</legend>
             <div className="flex flex-wrap gap-2">{companions.map(item => <label key={item} className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm">
-              <input type="checkbox" className="accent-blue-700" checked={travelers.includes(item)} onChange={event => setTravelers(old => event.target.checked ? [...old, item] : old.filter(value => value !== item))} />{item}
+              <input type="radio" name="traveler" required className="accent-blue-700" checked={traveler === item} onChange={() => setTraveler(item)} />{item}
             </label>)}</div>
           </fieldset>
           <label className="grid gap-1 text-sm">숙소 이름 (선택)<input className={field} value={hotel} maxLength={120} onChange={event => setHotel(event.target.value)} placeholder="예: 알마 리조트" /></label>
@@ -145,8 +170,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onPlan
             <p className="mt-1 text-xs">글감 만들기를 선택하면 입력한 조건으로 웹 출처도 조사해요.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className={primary} value="plan" disabled={saving || !country.trim() || !region.trim()}>여행지 저장하고 글감 만들기</button>
-            <button className={secondary} value="save" disabled={saving || !country.trim() || !region.trim()}>여행지만 저장</button>
+            <button className={primary} disabled={saving || !traveler || !region.trim()}>{saving ? "여행지 확인 중…" : "여행지 추가하고 글감 만들기"}</button>
           </div>
         </form>
       </Panel>}
