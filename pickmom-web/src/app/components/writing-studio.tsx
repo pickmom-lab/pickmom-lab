@@ -87,7 +87,7 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
       setPurpose(d.purpose === "직접 경험·방문 후기" ? "실사용 후기" : d.purpose === "비교·분석" ? "비교" : d.purpose === "문제 해결·노하우" ? "문제 해결" : "정보");
       setDate(d.date || today());
       setNotes(d.notes || Object.values(d.values || {}).filter(Boolean).join("\n"));
-      setTravel(d.travel?.context);
+      setTravel(initialTravel || d.travel?.context);
       setEvidence({ ...emptyTravelEvidence, ...d.travel?.evidence });
       setTravelTitles(d.travel?.titles || []);
       setEditorNotes(d.travel?.editorNotes || "");
@@ -99,7 +99,7 @@ export default function WritingStudio({ initialKeyword = "", initialCategory, in
       setPhotos(restored.map((src: string, i: number) => ({ id: d.photoMeta?.[i]?.id || String(i), src, caption: d.photoMeta?.[i]?.caption || "" })));
       setStep(3);
     } catch { /* Keep a fresh editor if legacy data cannot be parsed. */ }
-  }, [initialData, initialKeyword, initialCategory, initialPhotos]);
+  }, [initialData, initialKeyword, initialCategory, initialPhotos, initialTravel]);
   const titleIdeas = useMemo(() => {
     const k = keyword.trim() || "주제";
     return purpose === "실사용 후기"

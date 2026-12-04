@@ -201,9 +201,9 @@ export default function Home() {
     }
     setPage("calendar");
   };
-  const editPost = (post: Post) => {
+  const editPost = (post: Post, travel?: TravelContext) => {
     setEditingId(post.id);
-    setDraftInput({ topic: post.title, keyword: post.keyword, category: post.category, purpose: post.purpose, notes: "", research: "" });
+    setDraftInput({ topic: post.title, keyword: post.keyword, category: post.category, purpose: post.purpose, notes: "", research: "", travel });
     setScheduleDate(post.date || dateKey(new Date()));
     setDraft(post.draft);
     setPhotos(post.photos || []);
@@ -338,7 +338,7 @@ export default function Home() {
               try { return JSON.parse(post.formData || "{}").travel?.context?.contentId === topic.travel.contentId; }
               catch { return false; }
             });
-            if (savedPost) editPost(savedPost);
+            if (savedPost) editPost(savedPost, topic.travel);
             else startWriting(topic.title, topic.keyword, "여행·체험", topic.purpose as Purpose, "", topic.travel);
           }} />}
 

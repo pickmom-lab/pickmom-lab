@@ -6,10 +6,9 @@ type TravelMode = "자유여행" | "에어텔" | "패키지" | "아직 미정";
 type TopicStatus = "아이디어" | "작성 예정" | "작성 시작" | "발행 완료" | "제외";
 type TopicKind = "검색 유입형" | "비교·구매형" | "할인·특가형" | "경험·정보형";
 
-import TravelResearch from "./travel-research";
+import { getTravelTopicGroup, type TopicGroup } from "./travel-topic-intent";
 import type { TravelContext } from "./travel-writing";
 
-type TopicGroup = TravelContext["group"];
 type TopicSeed = Omit<TravelTopic, "id" | "status">;
 
 type TravelTopic = {
@@ -36,6 +35,7 @@ type TravelSeries = {
   playedGolf?: boolean;
   topics: TravelTopic[];
   createdAt: string;
+  keywordSources?: { url: string; title: string }[];
 };
 
 type Props = {
@@ -70,13 +70,6 @@ const topicGroups: Array<{ id: TopicGroup; label: string }> = [
   { id: "reservation", label: "예약형" },
 ];
 
-function getTopicGroup(topic: TravelTopic): TopicGroup {
-  if (topic.group === "information" || topic.group === "comparison" || topic.group === "reservation") return topic.group;
-  if (topic.kind === "할인·특가형") return "reservation";
-  if (topic.kind !== "비교·구매형") return "information";
-  if (/비교|선택| vs |차이/.test(topic.title)) return "comparison";
-  return /예약|특가|구매/.test(topic.title) ? "reservation" : "comparison";
-}
 
 function hasGolfNotes(notes: string) {
   return /골프|라운딩|라운드|그린피|티타임/.test(notes);
@@ -118,7 +111,7 @@ function makeTopics(series: Omit<TravelSeries, "topics">): TravelTopic[] {
   add("comparison", trip, "항공권 예약 전 비교 포인트", "항공권 예약", "수하물·환불 조건과 동일 일정 총액 확인", "항공권");
   add("comparison", trip, withParty("여행 이심 예약과 데이터 선택"), "이심 예약", "데이터 제공량·사용 기간·기기 호환 여부 확인", "이심");
 
-  add("reservation", stay, "룸타입 예약 전 체크", "룸타입 예약", "객실 정원·침대 구성·추가 인원 요금 확인", "숙소 예약");
+  add("reservation", stay, withParty("객실 정원과 예약 조건"), withParty("객실 정원 예약 조건"), "공식 객실명·정원·아동 나이·침대 구성 확인", "숙소 예약");
   add("reservation", stay, "조식·수영장 조건과 예약 팁", "조식 수영장 예약", "조식 포함 요금과 시설 이용 조건 확인", "숙소 예약");
   add("reservation", stay, "공항 픽업 예약 방법", "공항 픽업 예약", "픽업 위치·짐 적재량·차량별 요금 확인", "픽업 예약");
   add("information", stay, withParty("숙소 위치와 시설 정리"), "숙소 위치 시설", "위치·접근성·시설 공식 안내 확인");
@@ -172,7 +165,8 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   const [activeId, setActiveId] = useState("");
   const [tab, setTab] = useState<"series" | "discount">("series");
   const [loaded, setLoaded] = useState(false);
-  const [manualTitle, setManualTitle] = useState("");
+  const [researchingId, setResearchingId] = useState("");
+  const [researchStatus, setResearchStatus] = useState<{ id: string; message: string }>();
 
   useEffect(() => {
     try {
@@ -196,8 +190,55 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
     setSeries((old) => old.map((item) => item.id === activeId ? updater(item) : item));
   };
 
+  const researchKeywords = async (details: Omit<TravelSeries, "topics">) => {
+    setResearchingId(details.id);
+    setResearchStatus(undefined);
+    try {
+      const response = await fetch("/api/openai/travel-research", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "topics",
+          query: [
+            details.destination, details.season, details.lodgingName,
+            describeCompanions(details.companions), details.travelMode, details.notes.slice(0, 800),
+          ].filter(Boolean).join("\n"),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "관련 키워드를 찾지 못했어요.");
+      const suggestions = result.topics as { title: string; keyword: string; intent: string; group: TopicGroup }[];
+      const topics: TravelTopic[] = suggestions.map((suggestion) => ({
+        ...suggestion,
+        id: crypto.randomUUID(),
+        kind: suggestion.group === "information" ? "검색 유입형" : "비교·구매형",
+        status: "아이디어",
+        affiliate: "",
+        basis: "검색 결과에서 찾은 글감이에요. 원고에 사용할 사실은 출처에서 확인해 주세요.",
+      }));
+      const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, "");
+      setSeries((old) => old.map((current) => {
+        if (current.id !== details.id) return current;
+        const known = new Set(current.topics.flatMap((topic) => [normalize(topic.title), normalize(topic.keyword)]));
+        const added = topics.filter((topic) => {
+          const title = normalize(topic.title);
+          const keyword = normalize(topic.keyword);
+          if (known.has(title) || known.has(keyword)) return false;
+          known.add(title);
+          known.add(keyword);
+          return true;
+        });
+        return { ...current, keywordSources: result.sources, topics: [...current.topics, ...added] };
+      }));
+    } catch (error) {
+      setResearchStatus({ id: details.id, message: error instanceof Error ? error.message : "관련 키워드를 찾지 못했어요." });
+    } finally {
+      setResearchingId("");
+    }
+  };
+
   const generateSeries = () => {
-    if (!destination.trim()) return;
+    if (!destination.trim() || researchingId) return;
     const id = `series-${Date.now()}`;
     const details = {
       id, destination: destination.trim(), season: season.trim(), companions,
@@ -208,6 +249,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
     setSeries((old) => [{ ...details, topics: makeTopics(details) }, ...old]);
     setActiveId(id);
     setTab("series");
+    void researchKeywords(details);
   };
 
   const generateDiscountIdeas = () => {
@@ -215,15 +257,6 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
     const deals = makeDiscountTopics(activeSeries.destination);
     updateActive((current) => ({ ...current, topics: [...current.topics, ...deals.filter((deal) => !current.topics.some((item) => item.title === deal.title))] }));
     setTab("discount");
-  };
-
-  const addManualTopic = () => {
-    if (!activeSeries || !manualTitle.trim()) return;
-    const title = manualTitle.trim();
-    updateActive((current) => ({ ...current, topics: [...current.topics, {
-      id: `manual-${Date.now()}`, title, keyword: title, kind: "검색 유입형", intent: "사용자 직접 추가", affiliate: "연결 상품 직접 지정", basis: "사용자 직접 입력", status: "아이디어",
-    }] }));
-    setManualTitle("");
   };
 
   const moveTopic = (topicId: string, targetId: string) => updateActive((current) => {
@@ -238,8 +271,8 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
   const selectForWriting = (topic: TravelTopic) => {
     updateActive((current) => ({ ...current, topics: current.topics.map((item) => item.id === topic.id ? { ...item, status: item.status === "발행 완료" ? item.status : "작성 시작" } : item) }));
     const isPreVisit = activeSeries?.travelMode === "아직 미정";
-    const group = getTopicGroup(topic);
-    const purpose = group === "comparison" || (isPreVisit && group === "reservation") ? "비교·분석"
+    const group = getTravelTopicGroup(topic);
+    const purpose = group === "comparison" ? "비교·분석"
       : group === "reservation" ? "추천·판매"
       : !isPreVisit && topic.kind === "경험·정보형" ? "경험 리뷰" : "정보 제공";
     const researchBrief = [
@@ -250,15 +283,15 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
       "동행별 인원은 계획을 위한 기준입니다. 여러 유형이 선택되면 각각 별도 조건으로 다루고 인원을 합산하지 마세요.",
       `실제 이용 방식: ${activeSeries?.travelMode || "미정"}`,
       `추가 소재: ${activeSeries?.notes || "없음"}`,
-      `콘텐츠 목적: ${isPreVisit ? `방문 전 ${purpose}` : topic.kind} / ${topic.intent}`,
+      `콘텐츠 목적: ${isPreVisit ? `방문 전 ${purpose}` : topicGroups.find((item) => item.id === group)?.label} / ${topic.intent}`,
       topic.affiliate ? `제휴 연결 후보: ${topic.affiliate}` : "",
       `자료 확인 기준: ${topic.basis}`,
-      isPreVisit ? "미방문으로 처리하고 글감에 맞는 방문 전 정보형 또는 비교형으로 작성하세요. 직접 방문·예약·이용한 경험을 만들지 말고, 공식 자료와 확인 가능한 상품 정보로 예약 전 확인 사항을 정리하세요." : `실제 이용한 방식은 ${activeSeries?.travelMode}입니다. 해당 방식의 경험은 사용자가 제공한 사실만 후기처럼 쓰고, 제공되지 않은 경험은 만들지 마세요.`,
+      isPreVisit ? "방문 전 글로 작성하되 선택된 정보형·비교형·예약형의 검색 의도를 유지하세요. 직접 방문·예약·이용한 경험을 만들지 말고, 공식 자료와 확인 가능한 상품 정보로 예약 전 확인 사항을 정리하세요." : `실제 이용한 방식은 ${activeSeries?.travelMode}입니다. 해당 방식의 경험은 사용자가 제공한 사실만 후기처럼 쓰고, 제공되지 않은 경험은 만들지 마세요.`,
       "가격·할인·재고·예약 가능 여부는 확인 날짜와 판매처를 표시하세요. 최저가를 입증하지 못하면 최저가라고 표현하지 마세요.",
       "검색량이 확인되지 않았다면 수치를 만들지 마세요. 네이버 블로그 검색 문서 수는 월간 검색량이 아니므로 검색량으로 표기하지 마세요.",
     ].filter(Boolean).join("\n");
     if (!activeSeries) return;
-    const related = activeSeries.topics.filter((item) => item.id !== topic.id && item.status !== "제외" && getTopicGroup(item) !== group).slice(0, 4);
+    const related = activeSeries.topics.filter((item) => item.id !== topic.id && item.status !== "제외" && getTravelTopicGroup(item) !== group).slice(0, 4);
     onSelectTopic({
       title: topic.title, keyword: topic.keyword, purpose, researchBrief,
       travel: { contentId: activeSeries.id + "/" + topic.id, group, brief: researchBrief, related: related.map(({ id, title }) => ({ id, title })) },
@@ -278,7 +311,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
 
     <div className="grid gap-5 lg:grid-cols-[minmax(16rem,0.65fr)_minmax(0,1.35fr)]">
       <div className="space-y-4 rounded-2xl border border-[#ECE8EA] bg-white p-5 md:p-6">
-        <div><h3 className="font-semibold">여행 정보 입력</h3><p className="mt-1 text-xs text-[#918995]">동행 유형에 맞춰 기본 인원을 적용해요. ‘아직 미정’이면 방문 전 정보형·비교형 글을 만들어요.</p></div>
+        <div><h3 className="font-semibold">여행 정보 입력</h3><p className="mt-1 text-xs text-[#918995]">동행 유형에 맞춰 기본 인원을 적용해요. 방문 전에도 정보형·비교형·예약형 글감을 만들 수 있어요.</p></div>
         <label className="block text-xs text-[#817787]">여행지 *<input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="예: 나트랑, 오사카, 호주 시드니" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm text-[#29252D]"/></label>
         <label className="block text-xs text-[#817787]">여행 시기<input value={season} onChange={(event) => setSeason(event.target.value)} placeholder="예: 2027년 1월, 겨울방학, 미정" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm text-[#29252D]"/></label>
         <div><p className="text-xs text-[#817787]">동행 유형</p><div className="mt-2 flex flex-wrap gap-2">{companionOptions.map((item) => <button type="button" key={item} onClick={() => setCompanions((old) => old.includes(item) ? old.filter((value) => value !== item) : [...old, item])} className={`rounded-full border px-3 py-2 text-xs ${companions.includes(item) ? "border-[#8D789C] bg-[#F3EDF7] font-semibold text-[#665174]" : "border-[#EAE6E8] text-[#817787]"}`}>{item}</button>)}</div>{companions.length > 0 && <p className="mt-2 text-xs text-[#817787]">계획 인원 · {describeCompanions(companions)}</p>}</div>
@@ -289,8 +322,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
           {travelMode !== "아직 미정" && hasGolfNotes(notes) && <label className="flex items-center gap-2"><input type="checkbox" checked={playedGolf} onChange={(event) => setPlayedGolf(event.target.checked)} className="accent-[#665174]"/>직접 라운딩했어요</label>}
         </div>
         <label className="block text-xs text-[#817787]">직접 경험 및 추가 소재<textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} placeholder="예: 나트랑에서 라운딩한 골프장, 리조트 조식 경험, 아이와 가보고 싶은 곳" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm leading-6 text-[#29252D]"/></label>
-        {destination.trim() && <TravelResearch key={destination} query={`지역별 네이버 검색 의도와 여행 연재 주제 조사: ${destination} ${season} ${lodgingName}`} label="지역 검색 의도와 키워드 조사"/>}
-        <button type="button" onClick={generateSeries} disabled={!destination.trim()} className="w-full rounded-xl bg-[#665174] px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#C9C1CE]">여행 시리즈 제목 만들기 →</button>
+        <button type="button" onClick={generateSeries} disabled={!destination.trim() || Boolean(researchingId)} className="w-full rounded-xl bg-[#665174] px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#C9C1CE]">여행 시리즈 제목 만들기 →</button>
       </div>
 
       <div className="space-y-4">
@@ -302,8 +334,14 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
         {!activeSeries ? <div className="rounded-2xl border border-dashed border-[#DED6E3] bg-white p-10 text-center"><p className="text-sm font-semibold text-[#665174]">아직 만든 여행 시리즈가 없어요.</p><p className="mt-2 text-xs text-[#918995]">왼쪽에 여행지를 입력하고 제목을 만들어 보세요.</p></div> : <>
           <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{activeSeries.destination} 콘텐츠 제목</h3><p className="mt-1 text-xs text-[#918995]">{activeSeries.season || "시기 미정"} · {describeCompanions(activeSeries.companions) || "동행 미선택"} · 이용 방식: {activeSeries.travelMode}</p></div><span className="rounded-full bg-[#F5F1F6] px-3 py-1 text-[10px] text-[#715B80]">{visibleTopics.length}개 주제</span></div>
-            <div className="mt-3 flex flex-wrap gap-2"><button onClick={generateDiscountIdeas} className="rounded-lg border border-[#D8C9E5] bg-[#F8F5FA] px-3 py-2 text-xs font-semibold text-[#665174]">할인·특가 제목 추가</button><button onClick={() => updateActive((current) => ({ ...current, topics: [...current.topics, ...makeTopics(current).filter((topic) => !current.topics.some((existing) => existing.title === topic.title))] }))} className="rounded-lg border px-3 py-2 text-xs text-[#665174]">주제별 글감 추가</button></div>
+            <div className="mt-3 flex flex-wrap gap-2"><button onClick={generateDiscountIdeas} className="rounded-lg border border-[#D8C9E5] bg-[#F8F5FA] px-3 py-2 text-xs font-semibold text-[#665174]">할인·특가 제목 추가</button><button onClick={() => void researchKeywords(activeSeries)} disabled={Boolean(researchingId)} className="rounded-lg border px-3 py-2 text-xs text-[#665174] disabled:opacity-50">관련 키워드 더 찾기</button></div>
           </div>
+          {researchingId === activeId && <p role="status" className="text-xs text-[#665174]">관련 검색어와 글감을 찾고 있어요.</p>}
+          {researchStatus?.id === activeId && <p role="status" className="text-xs text-[#665174]">{researchStatus.message} 기본 추천 글감은 계속 사용할 수 있어요.</p>}
+          {!!activeSeries.keywordSources?.length && <details className="text-xs text-[#665174]">
+            <summary className="cursor-pointer">키워드 조사 출처</summary>
+            <ul className="mt-2 space-y-2">{activeSeries.keywordSources.map(({ url, title }) => <li key={url}><a className="underline" href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
+          </details>}
           {tab === "discount" && <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4"><h3 className="font-semibold">할인·특가 콘텐츠 발굴</h3><p className="mt-2 text-xs leading-5 text-[#918995]">현재 판매 중인 할인이나 최저가를 자동 확인하는 기능은 아직 연결되지 않았어요. 아래는 프로모션을 조사하기 위한 제목 후보이며, 실제 혜택·기간·적용 조건을 확인한 뒤 발행해야 합니다.</p><button onClick={generateDiscountIdeas} className="mt-3 rounded-lg bg-[#665174] px-4 py-2.5 text-xs font-semibold text-white">할인·특가 제목 생성</button></div>}
           <div className="rounded-2xl border border-[#ECE8EA] bg-white p-4 md:p-5">
             <div className="mb-4 flex items-center justify-between gap-2">
@@ -312,7 +350,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
             </div>
             <div className="space-y-6">
               {topicGroups.map((group) => {
-                const topics = displayedTopics.filter((topic) => getTopicGroup(topic) === group.id);
+                const topics = displayedTopics.filter((topic) => getTravelTopicGroup(topic) === group.id);
                 if (topics.length === 0) return null;
                 return <section key={group.id} className="overflow-hidden rounded-xl border border-[#ECE5EF]">
                   <header className="border-b border-[#ECE5EF] bg-[#F7F3F9] px-4 py-3">
@@ -332,7 +370,7 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
                               {badge && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">{badge}</span>}
                               {isSales && topic.affiliate && <span className="text-xs text-[#665174]">🔗 {topic.affiliate}</span>}
                             </div>
-                            <p className="mt-0.5 text-xs leading-5 text-[#665869]">{topic.keyword}</p>
+                            <p className="mt-0.5 text-xs leading-5 text-[#665869]">추천 키워드 · {topic.keyword}</p>
                             <div className="mt-2 flex flex-wrap items-center gap-3">
                               <button onClick={() => selectForWriting(topic)} className="text-xs font-semibold text-[#665174] underline underline-offset-4">글쓰기 →</button>
                               {topic.status !== "아이디어" && <span className="text-xs text-[#665869]">{topic.status}</span>}
@@ -356,7 +394,6 @@ export default function TravelSeriesStudio({ onSelectTopic }: Props) {
               })}
               {displayedTopics.length === 0 && <p className="text-sm text-[#665869]">표시할 글감이 없어요.</p>}
             </div>
-            <div className="mt-4 border-t border-[#F0ECF1] pt-4"><label className="block text-xs text-[#817787]">직접 추가할 제목<input value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} placeholder="예: 나트랑 골프장 3곳 비교" className="mt-2 w-full rounded-lg border p-3 text-sm"/></label><button onClick={addManualTopic} disabled={!manualTitle.trim()} className="mt-2 rounded-lg border px-3 py-2 text-xs font-semibold text-[#665174] disabled:opacity-40">제목 추가</button></div>
           </div>
           <p className="text-[10px] leading-5 text-[#A49AA9]">저장된 시리즈는 현재 브라우저에 보관됩니다. 생성된 제목은 검색량 검증이나 실시간 가격 비교 결과가 아닙니다. 실제 경험이 없는 경우 사전 조사형으로 작성하고, 할인·최저가 표현은 판매처의 현재 조건을 확인한 뒤 사용하세요.</p>
         </>}
