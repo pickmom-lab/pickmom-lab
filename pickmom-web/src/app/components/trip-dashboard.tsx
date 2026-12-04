@@ -67,7 +67,7 @@ function StageTopics({ topics, showRegion, onOpen }: {
   showRegion: boolean;
   onOpen: Props["onWrite"];
 }) {
-  if (!topics.length) return <p className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600">아직 등록된 글감이 없어요.</p>;
+  if (!topics.length) return <p className="border-t border-slate-200 px-4 py-3 text-sm text-slate-600">이 단계에 작성 예정으로 등록한 글감이 없어요.</p>;
   return <ul className="divide-y divide-slate-100 border-t border-slate-200">
     {topics.map(topic => <li key={topic.id} className="px-4 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -360,7 +360,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     ? destinations.find(item => item.id === selected.parentId) ?? destinations.find(item => item.country === selected.country && item.scope === "country")
     : undefined;
   const activeStyle = selected ? travelStyles[selected.region] : undefined;
-  const unclassified = allTopics.filter(topic => topic.stage === undefined);
+  const unclassified = planned.filter(topic => topic.stage === undefined);
 
   return <section className="mx-auto max-w-6xl space-y-5 pb-8" aria-label="PICKMOM TRIP STUDIO">
     <header className={`overflow-hidden rounded-[2rem] bg-gradient-to-br px-6 py-9 text-white shadow-lg shadow-blue-950/10 md:px-10 md:py-12 ${(activeStyle ?? defaultTravelStyle).hero}`}>
@@ -496,30 +496,29 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
             }}>{countryProject ? "이 국가에 지역 추가" : "하위 지역 추가"}</button>
           </div>
         </Panel>
-        <dl className="grid grid-cols-3 gap-3">
-        {[["전체 글감", allTopics.length], ["작성 대기", allTopics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작").length], ["발행 완료", published]].map(([label, count]) => <div key={label} className="rounded-2xl border border-[#E9E2EC] bg-white p-4 md:p-6">
+        <dl className="grid grid-cols-2 gap-3">
+        {[["작성 대기", planned.length], ["발행 완료", published]].map(([label, count]) => <div key={label} className="rounded-2xl border border-[#E9E2EC] bg-white p-4 md:p-6">
             <dt className="text-xs text-[#665174] md:text-sm">{label}</dt><dd className="mt-1 text-2xl font-semibold">{count}편</dd>
           </div>)}
         </dl>
-        {projects.length > 1 && <Panel title={`${selected.region} 통합 글감`}>
+        {projects.length > 1 && <Panel title={`${selected.region} 지역별 작성 대기`}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map(item => {
-              const regionTopics = topicsFor(item);
+              const count = planned.filter(topic => topic.owner.id === item.id).length;
               return <div key={item.id} className={`rounded-xl border p-3 ${travelStyle(item.region).card}`}>
                 <p className="text-sm font-semibold">{item.id === selected.id ? `${item.region} 공통` : item.region}</p>
                 {travelStyles[item.region]?.description && <p className="mt-1 text-xs text-slate-600">{travelStyles[item.region].description}</p>}
-                {regionTopics.length ? <ul className="mt-2 space-y-2 text-sm leading-5 text-slate-700">
-                  {regionTopics.slice(0, 2).map(topic => <li key={topic.id}><button type="button" className="text-left hover:underline" onClick={() => onWrite(item, topic.id)}>{topic.title}</button></li>)}
-                </ul> : <p className="mt-2 text-xs text-slate-600">아직 추가된 공통 글감이 없어요.</p>}
+                <p className="mt-2 text-xs text-slate-600">작성 대기 {count}편</p>
               </div>;
             })}
           </div>
           <button type="button" className={secondary + " mt-3"} onClick={() => { setFilterProjectId(""); setSection("글감"); }}>통합 글감 전체 보기</button>
         </Panel>}
         <Panel title="여행 준비 7단계">
+          {planned.length === 0 && <p className="mb-3 text-sm text-slate-600">글감에서 작성 예정으로 등록하면 해당 단계에 표시돼요.</p>}
           <ol aria-label="여행 준비 순서" className="ml-4 border-l-2 border-slate-200">
             {travelStages.map((label, index) => {
-              const entries = allTopics.filter(topic => topic.stage === index);
+              const entries = planned.filter(topic => topic.stage === index);
               return <li key={label} className="relative pb-3 pl-6 last:pb-0">
                 <span aria-hidden="true" className={`absolute -left-[17px] top-2 grid h-8 w-8 place-items-center rounded-full text-sm font-semibold text-white ring-4 ring-white ${travelStyle(selected.region).milestone}`}>{index + 1}</span>
                 <details open={entries.length > 0} className="group rounded-xl border border-slate-200 bg-white">
@@ -540,14 +539,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
             <StageTopics topics={unclassified} showRegion={projects.length > 1} onOpen={onWrite} />
           </details>}
         </Panel>
-        {planned.length > 0 && <Panel title="우선 작성할 글">
-          <ol className="divide-y">{planned.slice(0, 3).map(topic => <li key={topic.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-            <span>{topic.title}</span><button className={secondary} onClick={() => onWrite(topic.owner, topic.id)}>글감 열기</button>
-          </li>)}</ol>
-          <button className={secondary + " mt-3"} onClick={() => setSection("글감")}>전체 글감 보기</button>
-        </Panel>}
+        {projects.length === 1 && <button type="button" className={secondary} onClick={() => { setStage(undefined); setSection("글감"); }}>전체 글감 보기</button>}
       </>}
-      {section === "글감" && <Panel title={stage === undefined ? `글감 목록 · ${topics.length}편` : `${travelStages[stage]} · ${topics.filter(topic => topic.stage === stage).length}편`}>
+      {section === "글감" && <Panel title={`글감 목록 · ${topicGroups.reduce((count, group) => count + group.entries.length, 0)}편`}>
         {projects.length > 1 && <div className="mb-4 flex flex-wrap gap-2" aria-label="글감 지역 선택">
           <button className={!filterProjectId ? primary : secondary} onClick={() => setFilterProjectId("")}>모든 지역</button>
           {projects.map(item => <button key={item.id} className={filterProjectId === item.id ? primary : secondary} onClick={() => setFilterProjectId(item.id)}>
@@ -561,13 +555,19 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         <p className="mb-3 text-sm text-slate-600">글감을 체크한 뒤 작성 예정 버튼을 누르면 작성 대기에 들어가요.</p>
         {queueMessage && <p role="status" className="mb-3 text-sm text-blue-900">{queueMessage}</p>}
         <div className="mb-4 flex flex-wrap gap-2">
-          {stage !== undefined && <button className={secondary} onClick={() => setStage(undefined)}>전체 글감</button>}
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            여행 준비 단계
+            <select className={field} value={stage ?? ""} onChange={event => setStage(event.target.value === "" ? undefined : Number(event.target.value))}>
+              <option value="">전체 단계</option>
+              {travelStages.map((label, index) => <option key={label} value={index}>{label}</option>)}
+            </select>
+          </label>
           {selectedTopicIds.size ? <button type="button" className={primary} onClick={() => saveQueue([...selectedTopicIds], true)}>작성 예정 · {selectedTopicIds.size}편</button> : <button className={primary} onClick={() => onPlan(visibleProjects.length === 1 ? visibleProjects[0] : selected, stage, stage !== undefined || projects.length > 1)}>
             {stage !== undefined ? "이 단계에 글감 추가" : projects.length > 1 ? `${visibleProjects.length === 1 && visibleProjects[0].id !== selected.id ? visibleProjects[0].region : selected.region + " 공통"} 글감 추가` : "글감 기획"}
           </button>}
 
         </div>
-        <GroupedTopics groups={topicGroups} showHeadings={stage === undefined} renderTopic={topic => <>
+        <GroupedTopics groups={topicGroups} showHeadings renderTopic={topic => <>
           {topic.status === "아이디어" ? <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-blue-700"
             aria-label={topic.title + " 선택"} checked={selectedTopicIds.has(topic.id)}
             onChange={event => toggleTopicSelection(topic.id, event.target.checked)}
