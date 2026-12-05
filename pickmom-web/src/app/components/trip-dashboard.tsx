@@ -441,7 +441,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     </header>
     {error && <p className="rounded-lg border border-rose-200 bg-white p-3 text-sm text-rose-800" role="status">{error}</p>}
     {!selected ? <>
-      <TravelDatalabTop500 onSelect={(market, place) => {
+      <TravelDatalabTop500 registered={destinations} onSelect={(market, place) => {
+        const existing = destinations.find(item => item.country === market && item.region === place);
+        if (existing) { open(existing); return; }
         setCreated(undefined); setCreatedAreas([]); setParentDraft(undefined);
         setCountry(market); setCountryOpen(true); setCountryCandidates([{country:market,label:market}]);
         setRegion(place); setHotel(""); setDetails(""); setAreaHotels({}); setTraveler(undefined); setTravelMonth("");
