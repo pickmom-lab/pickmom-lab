@@ -72,8 +72,8 @@ const nhaTrangSeries: TravelSeries = {
   travelMode: "아직 미정",
   notes: nhaTrangExperience,
   lodgingName: "알마 리조트",
-  stayed: false,
-  playedGolf: false,
+  stayed: true,
+  playedGolf: true,
   createdAt: "",
   topics: nhaTrangTopics.map(([stage, title, group], index) => ({
     id: `studio-${index + 1}`, stage, title, keyword: title, group,
@@ -111,7 +111,7 @@ const modeOptions: TravelMode[] = ["아직 미정", "자유여행", "에어텔",
 const topicGroups: Array<{ id: TopicGroup; label: string }> = [
   { id: "information", label: "정보형" },
   { id: "comparison", label: "비교형" },
-  { id: "reservation", label: "예약형" },
+  { id: "reservation", label: "예약유도형" },
 ];
 
 
@@ -336,7 +336,7 @@ export default function TravelSeriesStudio({ onSelectTopic, view, onOpenPublicat
       `콘텐츠 목적: ${isPreVisit ? `방문 전 ${purpose}` : topicGroups.find((item) => item.id === group)?.label} / ${topic.intent}`,
       topic.affiliate ? `제휴 연결 후보: ${topic.affiliate}` : "",
       `자료 확인 기준: ${topic.basis}`,
-      isPreVisit ? "방문 전 글로 작성하되 선택된 정보형·비교형·예약형의 검색 의도를 유지하세요. 직접 방문·예약·이용한 경험을 만들지 말고, 공식 자료와 확인 가능한 상품 정보로 예약 전 확인 사항을 정리하세요." : "사용자가 제공한 경험만 후기로 쓰고 공식 자료는 별도 표시하세요. 사진이 부족하면 직접 촬영한 사진만 경험 사진으로 쓰고, 공식 사진은 출처와 이용 허락을 확인하세요.",
+      isPreVisit ? "방문 전 글로 작성하되 선택된 정보형·비교형·예약유도형의 검색 의도를 유지하세요. 직접 방문·예약·이용한 경험을 만들지 말고, 공식 자료와 확인 가능한 상품 정보로 예약 전 확인 사항을 정리하세요." : "사용자가 제공한 경험만 후기로 쓰고 공식 자료는 별도 표시하세요. 사진이 부족하면 직접 촬영한 사진만 경험 사진으로 쓰고, 공식 사진은 출처와 이용 허락을 확인하세요.",
       "가격·할인·재고·예약 가능 여부는 확인 날짜와 판매처를 표시하세요. 최저가를 입증하지 못하면 최저가라고 표현하지 마세요.",
       "검색량이 확인되지 않았다면 수치를 만들지 마세요. 네이버 블로그 검색 문서 수는 월간 검색량이 아니므로 검색량으로 표기하지 마세요.",
     ].filter(Boolean).join("\n");
@@ -414,7 +414,7 @@ export default function TravelSeriesStudio({ onSelectTopic, view, onOpenPublicat
 
     <div className="grid gap-5 lg:grid-cols-[minmax(16rem,0.65fr)_minmax(0,1.35fr)]">
       <div className="space-y-4 rounded-2xl border border-[#ECE8EA] bg-white p-5 md:p-6">
-        <div><h3 className="font-semibold">여행 정보 입력</h3><p className="mt-1 text-xs text-[#918995]">동행 유형에 맞춰 기본 인원을 적용해요. 방문 전에도 정보형·비교형·예약형 글감을 만들 수 있어요.</p></div>
+        <div><h3 className="font-semibold">여행 정보 입력</h3><p className="mt-1 text-xs text-[#918995]">동행 유형에 맞춰 기본 인원을 적용해요. 방문 전에도 정보형·비교형·예약유도형 글감을 만들 수 있어요.</p></div>
         <label className="block text-xs text-[#817787]">여행지 *{tripDestination && ` · ${tripDestination.country}`}<input value={destination} onChange={(event) => { setDestination(event.target.value); setTripDestination(undefined); }} placeholder="예: 나트랑, 오사카, 호주 시드니" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm text-[#29252D]"/></label>
         <label className="block text-xs text-[#817787]">여행 시기<input value={season} onChange={(event) => setSeason(event.target.value)} placeholder="예: 2027년 1월, 겨울방학, 미정" className="mt-2 w-full rounded-xl border border-[#E6E0E8] p-3 text-sm text-[#29252D]"/></label>
         <div><p className="text-xs text-[#817787]">동행 유형</p><div className="mt-2 flex flex-wrap gap-2">{companionOptions.map((item) => <button type="button" key={item} onClick={() => setCompanions((old) => old.includes(item) ? old.filter((value) => value !== item) : [...old, item])} className={`rounded-full border px-3 py-2 text-xs ${companions.includes(item) ? "border-[#8D789C] bg-[#F3EDF7] font-semibold text-[#665174]" : "border-[#EAE6E8] text-[#817787]"}`}>{item}</button>)}</div>{companions.length > 0 && <p className="mt-2 text-xs text-[#817787]">계획 인원 · {describeCompanions(companions)}</p>}</div>

@@ -4,6 +4,7 @@ const groupLabels = {
   "정보형": "information",
   "비교형": "comparison",
   "예약형": "reservation",
+  "예약유도형": "reservation",
 } as const;
 
 export function getTravelTopicGroup(topic: { title: string; keyword: string; group?: string; kind?: string }): TopicGroup {
@@ -24,7 +25,7 @@ export function parseTravelTopicSuggestions(memo: string, limit = 15) {
   const suggestions: { title: string; keyword: string; intent: string; group: TopicGroup }[] = [];
   const keywords = new Set<string>();
   for (const line of memo.split("\n")) {
-    const row = line.replace(/[*`]/g, "").match(/글감\s*\|\s*(정보형|비교형|예약형)\s*\|([^|]+)\|([^|]+)\|([^|]+)/);
+    const row = line.replace(/[*`]/g, "").match(/글감\s*\|\s*(정보형|비교형|예약유도형|예약형)\s*\|([^|]+)\|([^|]+)\|([^|]+)/);
     if (!row) continue;
     const [, label, rawKeyword, rawTitle, rawIntent] = row;
     const [keyword, title, intent] = [rawKeyword, rawTitle, rawIntent].map((value) => value.trim());

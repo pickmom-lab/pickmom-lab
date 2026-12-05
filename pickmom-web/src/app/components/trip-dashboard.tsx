@@ -5,7 +5,7 @@ import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
 import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, saveDestinations, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
-import { companions, kinds, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
+import { companions, kinds, travelKindLabel, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import { productStages, type BookingProduct, type ProductCategory } from "../travel-series/booking-product";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
@@ -140,7 +140,7 @@ function InlineTopicForm({ stage, onSave, onCancel }: {
     <div className="flex flex-wrap gap-2">
       <input name="title" aria-label="글감 제목" placeholder="글감 제목" autoFocus required className={field + " w-full sm:flex-1"} />
       <select name="kind" aria-label="글 유형" defaultValue="정보형" className={field}>
-        {kinds.map(kind => <option key={kind}>{kind}</option>)}
+        {kinds.map(kind => <option key={kind} value={kind}>{travelKindLabel(kind)}</option>)}
       </select>
       <button type="submit" className={primary}>추가</button>
       <button type="button" className={secondary} onClick={onCancel}>취소</button>
@@ -167,11 +167,11 @@ function BookingProductForm({ destinations, activeId, onSave }: {
       url: String(values.get("url") ?? ""),
       decision: String(values.get("decision") ?? ""),
     });
-    setFeedback({ text: failure ?? "예약형 글감을 추가했어요.", error: Boolean(failure) });
+    setFeedback({ text: failure ?? "예약유도형 글감을 추가했어요.", error: Boolean(failure) });
     if (!failure) form.reset();
   }
   return <details className="mb-4 rounded-xl border border-blue-100 px-3 py-2">
-    <summary className="cursor-pointer text-sm font-semibold text-blue-900">공식 상품으로 예약형 글감 추가</summary>
+    <summary className="cursor-pointer text-sm font-semibold text-blue-900">공식 상품으로 예약유도형 글감 추가</summary>
     <form aria-label="공식 예약 상품" className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={submit}>
       <label className="grid gap-1 text-sm">여행지
         <select className={field} name="destination" defaultValue={activeId}>
@@ -193,7 +193,7 @@ function BookingProductForm({ destinations, activeId, onSave }: {
       <label className="flex items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" name="confirmed" required /> 공식 페이지에서 이 상품명을 확인했어요
       </label>
-      <div className="sm:col-span-2"><button type="submit" className={primary}>예약형 글감 추가</button></div>
+      <div className="sm:col-span-2"><button type="submit" className={primary}>예약유도형 글감 추가</button></div>
       {feedback && <p role={feedback.error ? "alert" : "status"} className="text-sm sm:col-span-2">{feedback.text}</p>}
     </form>
   </details>;
@@ -203,7 +203,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
   return <div className="min-w-0 flex-1">
     <div className="flex flex-wrap items-center gap-2 text-xs text-blue-800">
       {Boolean(regionLabel) && <span className={`rounded-full border px-2 py-0.5 ${travelStyle(topic.owner.region).chip}`}>{regionLabel}</span>}
-      <span>{topic.kind} · {topic.status}</span>
+      <span>{travelKindLabel(topic.kind)} · {topic.status}</span>
     </div>
     <p className="mt-1 text-sm font-medium">{topic.title}</p>
     {topic.search ? <p className="mt-1 text-xs text-slate-600">
@@ -724,7 +724,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
       {section === "작성 규칙" && <Panel title="작성 규칙">
         <dl className="grid gap-4 text-sm sm:grid-cols-3">
           <div><dt className="font-semibold">스튜디오 공통</dt><dd className="mt-1">했어요체, 짧은 문단, 실제 경험과 출처, 제휴 표시</dd></div>
-          <div><dt className="font-semibold">글 유형별</dt><dd className="mt-1">정보형의 핵심 답변, 비교형의 동일 조건, 예약형의 선택 기준</dd></div>
+          <div><dt className="font-semibold">글 유형별</dt><dd className="mt-1">정보형의 핵심 답변, 비교형의 동일 조건, 예약유도형의 객실·상품 선택 조건</dd></div>
           <div><dt className="font-semibold">상품 유형별</dt><dd className="mt-1">숙소의 정원과 침대, 풀빌라의 침실과 공용 공간, 골프·투어의 포함 비용과 이용 조건</dd></div>
         </dl>
         <div className="mt-4"><TemplateSettings storageScope="independent-travel" /></div>

@@ -1,5 +1,6 @@
 export const kinds = ["예약형", "정보형", "비교형"] as const;
 export type Kind = typeof kinds[number];
+export const travelKindLabel = (kind: Kind) => kind === "예약형" ? "예약유도형" : kind;
 export type Mix = Record<Kind, number>;
 export const defaultMix: Mix = { 예약형: 3, 정보형: 3, 비교형: 2 };
 export const companions = ["아이랑", "부모님이랑", "대가족", "커플", "성인 3인 이상"] as const;

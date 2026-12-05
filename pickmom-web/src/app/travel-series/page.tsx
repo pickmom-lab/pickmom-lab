@@ -10,7 +10,7 @@ import { buildEvidenceTopics, inferPreparationStage, keywordTopicKey, topicKey, 
 import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "./hawaii-topic-plan";
 import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
-import { buildMonthDecisionTopics, buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
+import { buildMonthDecisionTopics, buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, travelKindLabel, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
 import { buildProductTopic } from "./booking-product";
 import { buildVerifiedBookingTopics, buildVerifiedStayComparison } from "./verified-booking-plan";
 import { benchmarkPlanningBrief, buildFocusedTravelTopics, buildTravelFoundation, focusedSearchSubjects, focusedTopicMinimum, matchesTripExperience } from "./experience-topic-plan";
@@ -169,7 +169,7 @@ function MixFields({ mix, setMix }: { mix: Mix; setMix: (mix: Mix) => void }) {
   return <fieldset className="rounded-xl border border-[#e6dfe9] p-3">
     <legend className="px-1 text-sm font-semibold">글 유형별 목표 편수</legend>
     <div className="grid grid-cols-3 gap-2 sm:gap-3">
-      {kinds.map((kind) => <label key={kind} className="text-sm">{kind}<input type="number" min={0} max={6} step={1} className={field} value={mix[kind]}
+      {kinds.map((kind) => <label key={kind} className="text-sm">{travelKindLabel(kind)}<input type="number" min={0} max={6} step={1} className={field} value={mix[kind]}
         onChange={(event) => setMix({ ...mix, [kind]: Math.max(0, Math.min(6, Math.trunc(Number(event.target.value) || 0))) })} />
         <span className="mt-1 block text-xs text-[#6e6175]">{total ? Math.round(mix[kind] * 100 / total) : 0}%</span></label>)}
     </div>
@@ -371,7 +371,7 @@ export default function IndependentTravelSeries() {
           trip.season ? "여행 예정 월 " + trip.season + ". 해당 월의 운영 일정, 도보·차량 이동, 공휴일·행사, 예약 및 취소 조건을 공식 출처로 확인해 구체적인 글감으로 만들고, 촬영은 일몰과 우천 대안까지 확인하세요. 지역별 교통편과 렌터카 조건은 해당하는 경우에만 다루며 날짜·요금·기상은 확인 전 단정하지 마세요." : "",
           trip.itinerary?.length ? "공통 여행 일정 " + trip.itinerary.join(" → ") + ". 지역 간 이동은 공통 일정에만 생성하세요." : "",
           benchmarkPlanningBrief(trip, destination.country),
-          focused ? "기본 여행 질문과 실제 객실·요금제·패키지부터 확보하고, 추가 메모는 관련 단계에 반영하세요. 예약형 비율은 70% 이상이며 12편이면 최소 9편입니다. 실제 이름과 출처가 있는 상품만 예약형으로 분류하세요. 메모에 없는 특수 활동과 일반 현지 체험은 생성하지 마세요. 다른 의도의 글감을 합쳐 최소 12편이 되게 하고, 유용한 글감이 더 확인되면 추가하세요. 모르는 상품과 일정을 만들어 채우지 말고 글감에 필요한 입력이나 검증 항목을 명시하세요. 장소·서비스·상품명을 출처에서 확인하고, 같은 의도는 한 편만 만드세요. 아래 질문과 중복된 글감은 피하세요. " + buildFocusedTravelTopics(trip).map(topic => topic.title).join(" / ") : "",
+          focused ? "기본 여행 질문과 실제 객실·요금제·패키지부터 확보하고, 추가 메모는 관련 단계에 반영하세요. 예약유도형 비율은 70% 이상이며 12편이면 최소 9편입니다. 실제 상품명을 확인하고 객실명·침대·정원·뷰·조식·추가 비용 등 예약 직전 손님이 찾는 조건을 제목의 핵심으로 잡으세요. 메모에 없는 특수 활동과 일반 현지 체험은 생성하지 마세요. 다른 의도의 글감을 합쳐 최소 12편이 되게 하고, 유용한 글감이 더 확인되면 추가하세요. 모르는 상품과 일정을 만들어 채우지 말고 글감에 필요한 입력이나 검증 항목을 명시하세요. 장소·서비스·상품명을 출처에서 확인하고, 같은 의도는 한 편만 만드세요. 아래 질문과 중복된 글감은 피하세요. " + buildFocusedTravelTopics(trip).map(topic => topic.title).join(" / ") : "",
           "관심 활동 또는 여행 메모 " + (trip.details || "미입력. 목적지 공식 관광 안내에서 여행 준비와 체험 후보를 조사."),
           "주제마다 하나의 구매 결정 질문을 해결하세요. 객실 정원·침대 질문은 한 편으로 묶고, 총액 또는 조식, 위치 또는 이동, 실제 대안 비교는 별개로 구성하세요. 숙소를 지정한 경우 항공·일반 일정·준비물 같은 범용 주제는 제외하세요.",
         ].join("\n") }),
@@ -410,7 +410,7 @@ export default function IndependentTravelSeries() {
       const verifiedBookings = topics.filter(topic => topic.kind === "예약형" && topic.evidence?.length).length;
       const bookingTarget = Math.max(minimumReservationCount, Math.ceil(topics.length * 0.7));
       if (saved && focused && verifiedBookings < bookingTarget) {
-        updateStatus(`확인된 예약형 ${verifiedBookings}/${bookingTarget}편 · ${data ? "추가 상품 조사 대기" : "자동 상품 조사 연결이 필요해요. 확인한 공식 상품은 직접 추가할 수 있어요."}`);
+        updateStatus(`확인된 예약유도형 ${verifiedBookings}/${bookingTarget}편 · ${data ? "추가 상품 조사 대기" : "자동 상품 조사 연결이 필요해요. 확인한 공식 상품은 직접 추가할 수 있어요."}`);
         return;
       }
       const needDetails = focused && topics.length < focusedTopicMinimum;
@@ -513,7 +513,7 @@ export default function IndependentTravelSeries() {
     if (matchingSeries.some(series => series.topics.some(existing =>
       topicKey(existing.title) === topicKey(topic.title) ||
       (product && existing.kind === "예약형" && topicKey(existing.keyword ?? "") === topicKey(topic.keyword ?? "")),
-    ))) return product ? "이 여행지에 같은 상품의 예약형 글감이 있어요." : "이 여행지에 같은 제목의 글감이 있어요.";
+    ))) return product ? "이 여행지에 같은 상품의 예약유도형 글감이 있어요." : "이 여행지에 같은 제목의 글감이 있어요.";
     const first = matchingSeries[0];
     const series = first
       ? current.series.map(entry => entry.id === first.id ? { ...entry, topics: [...entry.topics, topic] } : entry)
@@ -542,7 +542,7 @@ export default function IndependentTravelSeries() {
           const topics = series.flatMap(entry => entry.topics);
           const bookings = topics.filter(topic => topic.kind === "예약형" && topic.evidence?.length).length;
           const target = Math.max(minimumReservationCount, Math.ceil(topics.length * 0.7));
-          return bookings < target ? `확인된 예약형 ${bookings}/${target}편 · 실제 객실과 상품 조사 대기` : undefined;
+          return bookings < target ? `확인된 예약유도형 ${bookings}/${target}편 · 실제 객실과 상품 조사 대기` : undefined;
         })(),
         sources: [...new Map(linked(item).flatMap(series => series.sources ?? []).map(source => [source.url, source])).values()],
 
@@ -651,7 +651,7 @@ export default function IndependentTravelSeries() {
                 {active.trip.details && <p className="mt-2 whitespace-pre-wrap break-words">{active.trip.details}</p>}
               </details>}
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs" aria-label="글 유형 비율">
-                {kinds.map((kind) => <span key={kind} className="text-[#604773]">{kind} {plannedMix[kind]}편{topics.length ? " · " + Math.round(plannedMix[kind] * 100 / topics.length) + "%" : ""}</span>)}
+                {kinds.map((kind) => <span key={kind} className="text-[#604773]">{travelKindLabel(kind)} {plannedMix[kind]}편{topics.length ? " · " + Math.round(plannedMix[kind] * 100 / topics.length) + "%" : ""}</span>)}
                 {active.trip && <button className="min-h-9 font-semibold text-[#604773] underline" aria-expanded={ratioOpen} onClick={() => { setRatio(plannedMix); setRatioOpen(!ratioOpen); }}>비율 조정</button>}
               </div>
               <div className="mt-3 flex flex-wrap gap-2" aria-label="글감 상태">
@@ -667,7 +667,7 @@ export default function IndependentTravelSeries() {
             {topicForm && <form key={edited?.id || "new"} onSubmit={saveTopic} className="space-y-3 border-b border-[#e6dfe9] bg-[#faf7fb] p-4">
               <h3 className="font-bold">{edited ? "글감 수정" : "내가 쓸 글감 추가"}</h3>
               <label className="block text-sm">글감 제목<input name="title" defaultValue={edited?.title} required maxLength={140} className={field} /></label>
-              <label className="block text-sm">글 유형<select name="kind" defaultValue={edited?.kind || "예약형"} className={field}>{kinds.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
+              <label className="block text-sm">글 유형<select name="kind" defaultValue={edited?.kind || "예약형"} className={field}>{kinds.map((kind) => <option key={kind} value={kind}>{travelKindLabel(kind)}</option>)}</select></label>
               <label className="block text-sm">여행 준비 단계<select name="stage" defaultValue={edited ? travelStages[stageIndex(edited) ?? -1] ?? "" : ""} className={field}>
                 <option value="">단계 선택</option>{travelStages.map(stage => <option key={stage}>{stage}</option>)}
               </select></label>
@@ -689,7 +689,7 @@ export default function IndependentTravelSeries() {
                 return <li key={topic.id} className="grid grid-cols-[1.65rem_minmax(0,1fr)] gap-2 p-4 sm:p-5">
                   <span className="text-sm font-bold text-[#6e6175]">{index + 1}</span>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#604773]">{topic.stage && topic.stage + " · "}{topic.kind} · {topic.status === "예정" ? "작성 예정" : "완료"}</p>
+                    <p className="text-xs font-semibold text-[#604773]">{topic.stage && topic.stage + " · "}{travelKindLabel(topic.kind)} · {topic.status === "예정" ? "작성 예정" : "완료"}</p>
                     <h3 className="mt-1 break-words text-sm font-bold leading-6">{topic.title}</h3>
                     {topic.note && <details className="mt-1 text-xs text-[#6e6175]"><summary className="cursor-pointer py-1">기획 메모</summary><p className="whitespace-pre-wrap break-words pt-1 leading-5">{topic.note}</p></details>}
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
