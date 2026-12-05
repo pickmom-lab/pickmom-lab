@@ -23,7 +23,7 @@ type Props = {
   onDeletePlan: (destination: TripDestination) => boolean;
   activityFor: (destination: TripDestination) => string;
   onSaveActivity: (destination: TripDestination, details: string) => boolean;
-  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[] };
+  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; tripContext?: string };
 
 };
 
@@ -414,7 +414,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     setQueueMessage(queued ? `${ids.length}편을 작성 대기에 넣었어요.` : "작성 대기에서 뺐어요.");
   }
   const isNhaTrang = selected?.id === nhaTrang.id;
-  const research = selected ? researchFor(selected) : undefined;
+  const research = selected ? researchFor(visibleProjects.length === 1 ? visibleProjects[0] : selected) : undefined;
   const createdName = created?.scope === "country" ? `${created.country} 전체` : [created?.country, created?.region].filter(Boolean).join(" ");
   const countryProject = selected?.scope === "country";
   const localProjects = selected ? childrenOf(selected) : [];
@@ -621,6 +621,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
             {item.id === selected.id ? `${item.region} 공통` : item.region}
           </button>)}
         </div>}
+        {research?.tripContext && <p className="mb-2 text-sm font-medium text-slate-700">입력한 여행 조건 · {research.tripContext}</p>}
         {research?.message && <p className="mb-3 rounded-xl bg-sky-50 p-3 text-sm text-blue-950" role="status">{research.message}</p>}
         {!!research?.sources.length && <details className="mb-3 text-sm text-blue-800"><summary>웹 조사 출처</summary>
           <ul className="mt-2 space-y-1">{research.sources.map(({ url, title }) => <li key={url}><a className="underline" href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>

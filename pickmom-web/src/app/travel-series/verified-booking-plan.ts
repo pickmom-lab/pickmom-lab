@@ -4,6 +4,14 @@ type BookingSeed = [id: string, hotelMatch: string, title: string, focus: string
 
 // Official product pages confirm the products exist. No dated prices, inventory or affiliate links are stored.
 const catalog: Record<string, BookingSeed[]> = {
+  phuquoc: [
+    ["pullman-family","풀만|pullman","풀만 푸꾸옥 프리미엄 패밀리 스위트룸, 킹룸과 트윈룸은 어떻게 나뉠까","공식 2침실 배치와 할리우드 트윈 연결 옵션, 여행 구성원이 같은 객실에 들어가는지 확인하세요.","https://pullmanphuquoc.com/rooms/premium-family-suite-room/"],
+    ["pullman-executive","풀만|pullman","풀만 푸꾸옥 이그제큐티브 패밀리 스위트, 킹 1개와 트윈 2개로 어떻게 잘까","취침 인원과 침대 배치를 대조하고, 별도 거실과 엑스트라베드 요청 조건을 확인하세요.","https://pullmanphuquoc.com/rooms/executive-family-suite/"],
+    ["pullman-cabana","풀만|pullman","풀만 푸꾸옥 카바나 풀 액세스, 1층 데크에서 수영장으로 바로 나갈까","예약한 객실의 층, 1층 데크와 위층 발코니의 접근 차이, 추가 침대 조건을 확인하세요.","https://pullmanphuquoc.com/rooms/cabana-pool-access/"],
+    ["pullman-premium-king","풀만|pullman","풀만 푸꾸옥 프리미엄 디럭스 킹 오션뷰, 바다 전망과 킹베드 조건","실제 예약 옵션의 전망 표기, 킹베드와 일행의 객실 정원, 여행일 조식 요금제를 확인하세요.","https://pullmanphuquoc.com/rooms/premium-deluxe-king-ocean-view/"],
+    ["pullman-ocean-suite","풀만|pullman","풀만 푸꾸옥 스위트 오션뷰, 발코니와 라운지 혜택은 어디까지 포함될까","선택한 요금에서 이용 가능한 라운지, 이용 인원과 시간, 전망 방향을 확인하세요.","https://pullmanphuquoc.com/rooms/suite-ocean-view/"],
+    ["pullman-villa","풀만|pullman","풀만 푸꾸옥 비치프런트 풀빌라, 킹베드 두 객실과 전용 수영장 구성","2침실의 실제 정원, 일행의 별도 침대 필요 여부, 아동 동반 시 수영장 이용 조건을 확인하세요.","https://pullmanphuquoc.com/rooms/beachfront-pool-villa/"],
+  ],
   mallorca: [
     ["almudaina-double","알무다이나|almudaina","알무다이나 더블룸, 팔마 구시가지에 묵을 때 더블·트윈 고르는 법","침대 요청이 확정인지, 조식 포함 총액과 호텔에서 구시가지 주요 관광지까지 도보 시간을 확인하세요.","https://www.hotelalmudaina.com/en/habitaciones/doble"],
     ["almudaina-superior","알무다이나|almudaina","알무다이나 슈페리어룸, 팔마 대성당이 보이는 테라스와 2인 요금","예약 화면에서 테라스와 전망, 체크인 날짜의 2인 총액을 확인하세요.","https://www.hotelalmudaina.com/en/habitaciones"],
@@ -34,17 +42,21 @@ function regionKey(region: string) {
   const value = region.trim().normalize("NFKD").replace(/\p{M}/gu, "").normalize("NFC").toLowerCase();
   if (/^(마요르카|mallorca|팔마|palma de mallorca)$/.test(value)) return "mallorca";
   if (/^(바르셀로나|barcelona)$/.test(value)) return "barcelona";
+  if (/^(푸꾸옥|phu\s*quoc)$/.test(value)) return "phuquoc";
 }
 
 export function buildVerifiedStayComparison(trip: Trip) {
   const key = regionKey(trip.region);
-  const pair = key === "mallorca" ? ["almudaina-double", "nixe-classic"] : key === "barcelona" ? ["h10-catedral", "sercotel-view"] : [];
+  if (trip.hotel.trim() && !(key === "phuquoc" && /풀만|pullman/i.test(trip.hotel))) return [];
+  const pair = key === "mallorca" ? ["almudaina-double", "nixe-classic"] : key === "barcelona" ? ["h10-catedral", "sercotel-view"] : key === "phuquoc" && trip.hotel.trim() ? ["pullman-family", "pullman-executive"] : [];
   const entries = key ? catalog[key].filter(([id]) => pair.includes(id)) : [];
   if (entries.length !== 2) return [];
   const mallorca = key === "mallorca";
   const title = mallorca
     ? "팔마 구시가지 알무다이나 더블룸 vs 칼라 마요르 닉세 팰리스 시뷰, 2박 동선과 총액"
-    : "H10 매디슨 대성당 뷰 vs 세르코텔 로세욘 사그라다 파밀리아 뷰, 어디에 묵을까";
+    : key === "phuquoc"
+      ? "풀만 푸꾸옥 프리미엄 vs 이그제큐티브 패밀리 스위트, 침대 배치와 가족 총액"
+      : "H10 매디슨 대성당 뷰 vs 세르코텔 로세욘 사그라다 파밀리아 뷰, 어디에 묵을까";
   const note = "같은 숙박일과 인원으로 객실 전망, 조식 포함 총액, 취소 조건과 주요 일정까지의 이동 시간을 비교하세요.";
   return [{
     id: "booking-comparison-" + key, title, keyword: trip.region + " " + title, stage: "숙소 예약",
@@ -55,10 +67,11 @@ export function buildVerifiedStayComparison(trip: Trip) {
 
 export function buildVerifiedBookingTopics(trip: Trip, hasChildren: boolean) {
   const key = regionKey(trip.region);
-  const entries = key ? catalog[key].filter(([id]) => id !== "cap-rocat" || !hasChildren) : [];
   const hotel = trip.hotel.trim();
-  const match = (entry: BookingSeed) => hotel && entry[1] && new RegExp(entry[1], "i").test(hotel) ? 1 : 0;
-  return [...entries].sort((a, b) => match(b) - match(a)).map(([id, , title, focus, url, stage = "숙소 예약"]) => ({
+  const entries = key ? catalog[key].filter(([id, hotelMatch]) => (id !== "cap-rocat" || !hasChildren) &&
+    (!hotel || Boolean(hotelMatch && new RegExp(hotelMatch, "i").test(hotel)))) : [];
+  const prefer = ([id]: BookingSeed) => /family|triple/.test(id) ? Number(hasChildren || trip.travelers.includes("부모님이랑") || trip.travelers.includes("성인 3인 이상") || trip.travelers.includes("대가족")) : Number(!hasChildren);
+  return [...entries].sort((a, b) => prefer(b) - prefer(a)).map(([id, , title, focus, url, stage = "숙소 예약"]) => ({
     id: "booking-" + id, title, keyword: trip.region + " " + title.split(",")[0], stage,
     kind: "예약형" as const, status: "예정" as const, generated: true as const,
     note: focus, reviewFocus: focus, evidence: [{ url, title: "공식 상품 안내" }],

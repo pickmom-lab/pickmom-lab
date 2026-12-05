@@ -108,7 +108,16 @@ function refreshPhuQuocTopics(seriesId: string, trip: Trip, existing: Topic[], s
 const minimumReservationCount = Math.ceil(focusedTopicMinimum * 0.7);
 
 function usesFocusedTopics(trip: Trip) {
-  return Boolean(trip.details.trim()) || (!isPhuQuoc(trip.region) && !buildHawaiiPlaceTopics(trip.region).length);
+  return Boolean(trip.hotel.trim() || trip.details.trim()) || (!isPhuQuoc(trip.region) && !buildHawaiiPlaceTopics(trip.region).length);
+}
+
+function refersToSelectedHotel(trip: Trip, value: string) {
+  const hotel = trip.hotel.trim();
+  if (!hotel) return true;
+  const comparable = (text: string) => topicKey(text).replace(/풀만|pullman/gi, "pullman");
+  const region = comparable(trip.region);
+  const tokens = comparable(hotel).replaceAll(region, "").replace(/리조트|호텔|비치|resort|hotel|beach/g, "");
+  return tokens.length > 1 ? comparable(value).includes(tokens) : comparable(value).includes(comparable(hotel));
 }
 
 function refreshFocusedTopics(seriesId: string, trip: Trip, previous: Topic[], researched: Topic[] = [], signals: SearchSignal[] = [], reuseResearch = true): Topic[] {
@@ -123,12 +132,25 @@ function refreshFocusedTopics(seriesId: string, trip: Trip, previous: Topic[], r
   const localTopics = buildFocusedTravelTopics(trip, signals);
   const foundation = buildTravelFoundation(trip);
   const web = [...researched, ...(reuseResearch ? previous.filter(topic => topic.id.startsWith("evidence-web-")) : [])];
-  const approvedResearch = web.filter(topic => (topic.kind === "예약형" && topic.evidence?.length) || matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword ?? "") ||
-    matchesTripExperience(trip, topic.title, topic.keyword ?? ""));
+  const approvedResearch = web.filter(topic => {
+    if (trip.hotel.trim() && (topic.kind === "예약형" || topic.stage === "숙소 예약" || topic.kind === "비교형")) {
+      return refersToSelectedHotel(trip, topic.title + " " + (topic.keyword ?? ""));
+    }
+    return (topic.kind === "예약형" && topic.evidence?.length) ||
+      matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword ?? "") ||
+      matchesTripExperience(trip, topic.title, topic.keyword ?? "");
+  });
   const reviewedRegional: Topic[] = isPhuQuoc(trip.region) ? buildPhuQuocTopics(signals) : buildHawaiiPlaceTopics(trip.region, signals);
-  const verified = [...namedStay, ...buildVerifiedBookingTopics(trip, Boolean(size?.children)), ...reviewedRegional, ...approvedResearch].filter(topic => topic.kind === "예약형" && topic.evidence?.length);
+  const verified = [...namedStay, ...buildVerifiedBookingTopics(trip, Boolean(size?.children)), ...reviewedRegional, ...approvedResearch].filter(topic => topic.kind === "예약형" && topic.evidence?.length &&
+    refersToSelectedHotel(trip, topic.title + " " + (topic.keyword ?? "")));
   const otherResearch = approvedResearch.filter(topic => topic.kind !== "예약형" || topic.evidence?.length);
-  const candidates: Topic[] = [...verified, ...buildVerifiedStayComparison(trip), ...foundation, ...otherResearch, ...localTopics];
+  const bookingContext = [trip.season.trim(), trip.travelers.map(partyCountLabel).join(" / ")].filter(Boolean).join(" · ");
+  const rooms = bookingContext && trip.hotel.trim() ? verified.map((topic, index) => ({
+    ...topic,
+    title: index === 0 && trip.season.trim() ? trip.season.trim() + " " + topic.title : topic.title,
+    reviewFocus: bookingContext + " 기준으로 확인해요. " + (topic.reviewFocus ?? topic.note),
+  })) : verified;
+  const candidates: Topic[] = [...rooms, ...buildVerifiedStayComparison(trip), ...foundation, ...otherResearch, ...localTopics];
   const accepted: Topic[] = [];
   for (const topic of candidates) {
     const keys = [topicKey(topic.title), topicKey(topic.keyword ?? topic.title), topic.id];
@@ -389,7 +411,7 @@ export default function IndependentTravelSeries() {
           destination.scope === "country" ? "국가 전체 여행 " + destination.country + ". 지역별 여행 거점, 교통 동선과 하위 지역별 비교 주제를 조사." : "여행지 " + destination.country + " " + destination.region,
           "구성원 " + (trip.travelers.map(member => partyName(member) + " (" + partyCountLabel(member) + ")").join(", ") || "미정"),
           "성인 3명 또는 성인 4명 이상이면 성인 정원, 실제 침대, 추가 침대, 대형 객실과 복수 객실 비교를 우선하세요. 입력 인원은 여행 일행 기준이며 숙소 정원이나 아동 나이는 공식 확인 전 단정하지 마세요.",
-          trip.hotel ? "숙소 " + trip.hotel : "숙소 미정. 지역별 숙소 선택과 이동·시설 비교를 조사.",
+          trip.hotel ? "지정 숙소 " + trip.hotel + ". 예약유도형은 이 숙소의 실제 객실·요금제·서비스만 조사하고 다른 호텔로 대체하지 마세요." : "숙소 미정. 지역별 숙소 선택과 이동·시설 비교를 조사.",
           trip.season ? "여행 예정 월 " + trip.season + ". 해당 월의 운영 일정, 도보·차량 이동, 공휴일·행사, 예약 및 취소 조건을 공식 출처로 확인해 구체적인 글감으로 만들고, 촬영은 일몰과 우천 대안까지 확인하세요. 지역별 교통편과 렌터카 조건은 해당하는 경우에만 다루며 날짜·요금·기상은 확인 전 단정하지 마세요." : "",
           trip.itinerary?.length ? "공통 여행 일정 " + trip.itinerary.join(" → ") + ". 지역 간 이동은 공통 일정에만 생성하세요." : "",
           benchmarkPlanningBrief(trip, destination.country),
@@ -558,6 +580,10 @@ export default function IndependentTravelSeries() {
       activityFor={item => projectActivity(workspace, item.id)}
       onSaveActivity={saveProjectActivity}
       researchFor={item => ({
+        tripContext: (() => {
+          const trip = linked(item).find(entry => entry.trip)?.trip;
+          return trip ? [trip.season, trip.travelers.map(partyCountLabel).join(" / "), trip.hotel].filter(Boolean).join(" · ") : undefined;
+        })(),
         message: researchStatus[item.id] ?? (() => {
           const series = linked(item);
           if (!series.some(entry => entry.trip && usesFocusedTopics(entry.trip))) return undefined;

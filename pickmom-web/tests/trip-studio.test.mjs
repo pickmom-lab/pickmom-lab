@@ -160,4 +160,9 @@ test("confirmed room topics work with Korean and English place names and no hote
   assert.equal(buildVerifiedBookingTopics({ ...trip, travelers: ["아이랑"] }, true).some(topic => topic.id === "booking-cap-rocat"), false);
   assert.equal(buildVerifiedBookingTopics({ ...trip, hotel: "주메이라" }, false)[0].id, "booking-jumeirah-port");
   assert.deepEqual(buildVerifiedBookingTopics({ ...trip, region: "자료 없는 지역" }, false), []);
+  assert.deepEqual(buildVerifiedBookingTopics({ ...trip, hotel: "확인하지 않은 호텔" }, false), []);
+  const pullman = buildVerifiedBookingTopics({ ...trip, region: "푸꾸옥", hotel: "풀만 리조트", travelers: ["아이랑"] }, true);
+  assert.equal(pullman.length, 6);
+  assert.equal(pullman[0].id, "booking-pullman-family");
+  assert.ok(pullman.every(topic => topic.evidence[0].url.startsWith("https://pullmanphuquoc.com/")));
 });
