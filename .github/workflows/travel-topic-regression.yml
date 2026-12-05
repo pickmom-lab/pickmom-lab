@@ -4,10 +4,12 @@ on:
     paths:
       - 'pickmom-web/src/app/travel-series/**'
       - 'pickmom-web/src/app/api/travel-keywords/**'
+      - 'pickmom-web/src/app/components/trip-dashboard.tsx'
+      - 'pickmom-web/src/app/components/travel-datalab-top500.tsx'
       - 'pickmom-web/tests/travel-*.test.mjs'
       - '.github/workflows/travel-topic-regression.yml'
   push:
-    branches: [feature/travel-topic-stability-v1]
+    branches: [feature/travel-topic-stability-v1, feature/travel-datalab-top500]
 permissions:
   contents: read
 jobs:
@@ -22,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-strip-types --test tests/travel-audience-policy.test.mjs tests/travel-topic-quality.test.mjs
+      - run: node --experimental-strip-types --test tests/travel-audience-policy.test.mjs tests/travel-topic-quality.test.mjs tests/travel-datalab-top500.test.mjs
   app-check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
