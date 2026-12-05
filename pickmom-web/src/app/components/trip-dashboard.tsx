@@ -264,7 +264,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   }
 
   async function add() {
-    if (!traveler || !region.trim()) return;
+    if (!region.trim()) return;
     setSaving(true);
     setError("");
     try {
@@ -337,12 +337,12 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           if (topicsFor(area).length) continue;
           const areaHotel = areas.length > 1 ? areaHotels[area.region] ?? "" : hotel;
           const areaNotes = notesForTripStop(details, area.region, areas.map(item => item.region));
-          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: areaNotes, season: travelMonth, trend: trendForDestination(trendSeed, area.country, area.region) })) {
+          if (!onCreatePlan(area, { region: area.region, travelers: traveler ? [traveler] : [], hotel: areaHotel.trim(), details: areaNotes, season: travelMonth, trend: trendForDestination(trendSeed, area.country, area.region) })) {
             setError("하위 여행지는 저장했지만 일부 글감을 저장하지 못했어요. 다시 시도해 주세요.");
             return;
           }
         }
-        if ((parent.itinerary?.length || !topicsFor(parent).length) && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: parent.scope === "country" ? "" : details.trim(), season: travelMonth, itinerary: parent.itinerary, trend: trendForDestination(trendSeed, parent.country, parent.region) }, true)) {
+        if ((parent.itinerary?.length || !topicsFor(parent).length) && !onCreatePlan(parent, { region: parent.region, travelers: traveler ? [traveler] : [], hotel: "", details: parent.scope === "country" ? "" : details.trim(), season: travelMonth, itinerary: parent.itinerary, trend: trendForDestination(trendSeed, parent.country, parent.region) }, true)) {
           setError("하위 지역 글감은 저장했지만 상위 여행지의 전체 글감을 저장하지 못했어요.");
           return;
         }
@@ -357,7 +357,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         destination = updated.find(item => item.id === id);
       }
       if (!destination) throw new Error("Destination missing");
-      if (!onCreatePlan(destination, { region: destination.region, travelers: [traveler], hotel: hotel.trim(), details: details.trim(), season: travelMonth, trend: trendForDestination(trendSeed, destination.country, destination.region) })) {
+      if (!onCreatePlan(destination, { region: destination.region, travelers: traveler ? [traveler] : [], hotel: hotel.trim(), details: details.trim(), season: travelMonth, trend: trendForDestination(trendSeed, destination.country, destination.region) })) {
         setError("여행지는 저장했지만 글감은 저장하지 못했어요. 다시 시도해 주세요.");
         return;
       }
@@ -513,9 +513,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
               {Array.from({ length: 12 }, (_, index) => (index + 1) + "월").map(month => <option key={month}>{month}</option>)}
             </select>
           </label>
-          <fieldset><legend className="mb-2 text-sm font-medium">구성원</legend>
-            <div className="flex flex-wrap gap-2">{companions.map(item => <label key={item} className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm">
-              <input type="radio" name="traveler" required className="accent-blue-700" checked={traveler === item} onChange={() => setTraveler(item)} />
+          <fieldset><legend className="mb-2 text-sm font-medium">주요 독자 (선택)</legend>
+            <div className="flex flex-wrap gap-2"><label className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm"><input type="radio" name="traveler" className="accent-blue-700" checked={!traveler} onChange={() => setTraveler(undefined)} />검색 수요 기반 자동 기획</label>{companions.map(item => <label key={item} className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm">
+              <input type="radio" name="traveler" className="accent-blue-700" checked={traveler === item} onChange={() => setTraveler(item)} />
               <span>{partyName(item)}</span>
             </label>)}</div>
             {traveler && <p className="mt-2 text-sm text-slate-600" role="status">{partyName(traveler)} 기준: {partyCountLabel(traveler)}</p>}
@@ -525,13 +525,13 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
               <input className={field} value={areaHotels[place] ?? ""} maxLength={120} onChange={event => setAreaHotels(previous => ({ ...previous, [place]: event.target.value }))} />
             </label>)}
           </div> : <label className="grid gap-1 text-sm">숙소 이름 (선택)<input className={field} value={hotel} maxLength={120} onChange={event => setHotel(event.target.value)} placeholder="예: 알마 리조트" /></label>}
-          <label className="grid gap-1 text-sm">관심 활동이나 직접 이용한 경험 (선택)<textarea className={field} rows={5} value={details} maxLength={1400} onChange={event => setDetails(event.target.value)} placeholder="예: 마요르카에서 웨딩 스냅을 찍을 예정이에요. 바르셀로나에서 이동하고, 도착 후 렌터카를 빌려 해변과 구시가지를 돌고 싶어요." /></label>
+          <label className="grid gap-1 text-sm">특별히 추가할 내용 또는 직접 경험 (선택)<textarea className={field} rows={5} value={details} maxLength={1400} onChange={event => setDetails(event.target.value)} placeholder="비워두면 최신 검색 수요로 자동 기획해요. 특별히 조사할 내용이나 실제로 경험한 내용만 추가해 주세요." /></label>
           <div className="rounded-xl bg-sky-50 p-3 text-sm text-slate-700">
             <p>가본 장소나 계획 중인 코스, 실제로 고민한 예약 조건을 적어주면 관련 글감부터 만들어요.</p>
             <p className="mt-1 text-xs">글감 만들기를 선택하면 입력한 조건으로 웹 출처도 조사해요.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={primary} disabled={saving || !traveler || !region.trim()} onClick={() => void add()}>{saving ? "여행지 확인 중…" : "여행지 추가하고 글감 만들기"}</button>
+            <button type="button" className={primary} disabled={saving || !region.trim()} onClick={() => void add()}>{saving ? "여행지 확인 중…" : "여행지 추가하고 글감 만들기"}</button>
           </div>
         </form>
       </Panel>}
