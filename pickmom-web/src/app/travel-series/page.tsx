@@ -97,8 +97,6 @@ function refreshPhuQuocTopics(seriesId: string, trip: Trip, existing: Topic[], s
   }), ...preserved];
 }
 
-const minimumReservationCount = Math.ceil(focusedTopicMinimum * 0.7);
-
 function usesFocusedTopics(trip: Trip) {
   return Boolean(trip.hotel.trim() || trip.details.trim()) || (!isPhuQuoc(trip.region) && !buildHawaiiPlaceTopics(trip.region).length);
 }
@@ -335,10 +333,10 @@ export default function IndependentTravelSeries() {
     const current = currentWorkspace.current;
     const existing = trip.itinerary?.length ? current.series.find(entry => entry.destinationId === destination.id) : undefined;
     const seriesId = existing?.id ?? crypto.randomUUID();
-    const initialTopics = usesFocusedTopics(trip)
-      ? refreshFocusedTopics(seriesId, trip, existing?.topics ?? [])
-      : isPhuQuoc(destination.region) ? phuQuocTopicsFor(trip) : [...buildHawaiiPlaceTopics(trip.region), ...buildAudienceTopicCandidates(trip)];
     const sameResearch = existing?.researchContext === travelResearchContext(trip);
+    const initialTopics = usesFocusedTopics(trip)
+      ? refreshFocusedTopics(seriesId, trip, existing?.topics ?? [], [], sameResearch ? existing?.signals : [], sameResearch)
+      : isPhuQuoc(destination.region) ? phuQuocTopicsFor(trip) : [...buildHawaiiPlaceTopics(trip.region), ...buildAudienceTopicCandidates(trip)];
     const series: Series = { ...existing, id: seriesId, title: destination.region + " 여행 글감", region: destination.region, destinationId: destination.id, trip, topics: qualityCheckedTopics(seriesId, trip, initialTopics),
       signals: sameResearch ? existing?.signals : undefined, sources: sameResearch ? existing?.sources : undefined, researchContext: sameResearch ? existing?.researchContext : undefined };
     if (!save({
@@ -439,7 +437,7 @@ export default function IndependentTravelSeries() {
         }];
       }) : [];
       const refreshed = focused
-        ? refreshFocusedTopics(target.id, trip, target.topics, webTopics, signals)
+        ? refreshFocusedTopics(target.id, trip, target.topics, webTopics, signals, sameContext)
         : isPhuQuoc(destination.region)
           ? appendResearchTopics(refreshPhuQuocTopics(target.id, trip, target.topics, signals), webTopics)
           : appendResearchTopics(target.topics, [...buildHawaiiPlaceTopics(trip.region, signals), ...buildAudienceTopicCandidates(trip), ...webTopics]);
@@ -447,18 +445,9 @@ export default function IndependentTravelSeries() {
       const saved = save({ ...current, series: current.series.map(item => item.id === id ? { ...item, signals, sources: sources.length ? sources : sameContext ? item.sources : undefined, researchContext: context, topics } : item) });
       const matched = topics.filter(topic => topic.search).length;
       const verifiedBookings = topics.filter(topic => topic.kind === "예약형" && topic.evidence?.length).length;
-      const bookingTarget = Math.max(minimumReservationCount, Math.ceil(topics.length * 0.7));
-      if (saved && focused && verifiedBookings < bookingTarget) {
-        updateStatus(`확인된 예약유도형 ${verifiedBookings}/${bookingTarget}편 · ${data ? "추가 상품 조사 대기" : "자동 상품 조사 연결이 필요해요."}`);
-        return;
-      }
-      const needDetails = focused && topics.length < focusedTopicMinimum;
-      if (saved && needDetails) {
-        updateStatus(`현재 ${topics.length}편을 만들었어요. 12편 이상을 제안할 수 있도록 방문할 장소, 비교 중인 상품, 이동 경로 또는 실제로 고민한 조건을 여행 기록에 조금 더 적어 주세요.`);
-        return;
-      }
-      updateStatus(saved ? (matched ? `검색 제안과 일치하는 글감 ${matched}편을 표시했어요. 월간 검색량은 네이버에서 수치를 받은 경우에만 표시합니다.` :
-        "확인된 검색 제안과 연결된 글감이 없어요. 공식 출처가 있는 주제와 입력 기반 질문을 확인할 수 있어요.") : "웹 조사 결과를 저장할 수 없었어요.");
+      const pending = topics.filter(topic => !topic.search && !topic.evidence?.length).length;
+      const quotaNote = focused && topics.length < focusedTopicMinimum ? " · 근거 부족 시 목표 편수보다 적게 추천" : "";
+      updateStatus(saved ? `총 ${topics.length}편 · 검색 신호 연결 ${matched}편 · 출처 링크가 있는 예약형 ${verifiedBookings}편 · 검색/출처 미확보 ${pending}편${quotaNote}. 검색 제안은 검색량이 아닙니다.${data ? "" : " 웹 조사 응답을 받지 못했어요."}` : "웹 조사 결과를 저장할 수 없었어요.");
     } catch {
       updateStatus("웹 조사 결과를 불러올 수 없었어요. 기존 글감은 계속 볼 수 있어요.");
     } finally {
