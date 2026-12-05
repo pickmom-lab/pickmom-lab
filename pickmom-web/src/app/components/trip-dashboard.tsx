@@ -152,7 +152,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
   return <div className="min-w-0 flex-1">
     <div className="flex flex-wrap items-center gap-2 text-xs text-blue-800">
       {Boolean(regionLabel) && <span className={`rounded-full border px-2 py-0.5 ${travelStyle(topic.owner.region).chip}`}>{regionLabel}</span>}
-      <span>{travelKindLabel(topic.kind)} · {topic.status}</span>
+      <span>{travelKindLabel(topic.kind)}{topic.status === "아이디어" ? "" : " · " + topic.status}</span>
     </div>
     <p className="mt-1 text-sm font-medium">{topic.title}</p>
     {topic.search ? <p className="mt-1 text-xs text-slate-600">
