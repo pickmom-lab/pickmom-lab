@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { buildVerifiedBookingTopics } from "../src/app/travel-series/verified-booking-plan.ts";
 import { destinationId, nhaTrang } from "../src/app/components/trip-photo-library.ts";
 import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-plan.ts";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, suggestedRegions } from "../src/app/components/trip-geography.ts";
@@ -148,4 +149,15 @@ test("Nha Trang opens with 30 distinct candidates spanning all seven stages", ()
   for (const keyword of ["오션뷰", "풀빌라", "키즈클럽", "라운딩"]) {
     assert.ok(priority.some(title => title.includes(keyword)));
   }
+});
+
+test("confirmed room topics work with Korean and English place names and no hotel input", () => {
+  const trip = { region: "마요르카", hotel: "", details: "", season: "", travelers: ["커플"] };
+  const topics = buildVerifiedBookingTopics(trip, false);
+  assert.equal(topics.filter(topic => topic.stage === "숙소 예약").length, 9);
+  assert.ok(topics.every(topic => topic.kind === "예약형" && topic.evidence[0].url.startsWith("https://")));
+  assert.deepEqual(topics.map(topic => topic.id), buildVerifiedBookingTopics({ ...trip, region: "Mallorca" }, false).map(topic => topic.id));
+  assert.equal(buildVerifiedBookingTopics({ ...trip, travelers: ["아이랑"] }, true).some(topic => topic.id === "booking-cap-rocat"), false);
+  assert.equal(buildVerifiedBookingTopics({ ...trip, hotel: "주메이라" }, false)[0].id, "booking-jumeirah-port");
+  assert.deepEqual(buildVerifiedBookingTopics({ ...trip, region: "자료 없는 지역" }, false), []);
 });

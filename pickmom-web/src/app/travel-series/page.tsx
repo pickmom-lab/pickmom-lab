@@ -11,6 +11,7 @@ import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "./hawaii-topic-pl
 import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
 import { buildMonthDecisionTopics, buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
+import { buildVerifiedBookingTopics, buildVerifiedStayComparison } from "./verified-booking-plan";
 import { benchmarkPlanningBrief, buildFocusedTravelTopics, buildTravelFoundation, focusedSearchSubjects, focusedTopicMinimum, matchesTripExperience } from "./experience-topic-plan";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; queueBatch?: number; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ResearchSource = { url: string; title: string };
@@ -117,9 +118,9 @@ function refreshFocusedTopics(seriesId: string, trip: Trip, previous: Topic[], r
   const web = [...researched, ...(reuseResearch ? previous.filter(topic => topic.id.startsWith("evidence-web-")) : [])];
   const approvedResearch = web.filter(topic => matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword ?? "") ||
     matchesTripExperience(trip, topic.title, topic.keyword ?? ""));
-  const verified = [...namedStay, ...approvedResearch].filter(topic => topic.kind === "예약형" && topic.evidence?.length);
+  const verified = [...namedStay, ...buildVerifiedBookingTopics(trip, Boolean(size?.children)), ...approvedResearch].filter(topic => topic.kind === "예약형" && topic.evidence?.length);
   const otherResearch = approvedResearch.filter(topic => topic.kind !== "예약형" || topic.evidence?.length);
-  const candidates: Topic[] = [...verified, ...foundation, ...otherResearch, ...localTopics];
+  const candidates: Topic[] = [...verified, ...buildVerifiedStayComparison(trip), ...foundation, ...otherResearch, ...localTopics];
   const accepted: Topic[] = [];
   for (const topic of candidates) {
     const keys = [topicKey(topic.title), topicKey(topic.keyword ?? topic.title), topic.id];
