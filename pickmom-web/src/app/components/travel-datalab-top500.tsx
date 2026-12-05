@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { DATALAB_URL, LATEST_RANK_CACHE_KEY, LEGACY_RANK_CACHE_KEY, koreaDate, isTodayRanking, readLatestRankCache, replaceLatestRankCache, parseTop500, rankTravelMarkets, type LatestRankCache } from "../travel-series/datalab-top500";
+import { DATALAB_URL, LATEST_RANK_CACHE_KEY, LEGACY_RANK_CACHE_KEY, koreaDate, isTodayRanking, readLatestRankCache, replaceLatestRankCache, parseTop500, rankTravelMarkets, classifyTravelKeyword, type LatestRankCache } from "../travel-series/datalab-top500";
 
-export default function TravelDatalabTop500({ onSelect, registered = [] }: { onSelect: (country:string, region:string) => void; registered?: {country:string;region:string}[] }) {
+import { makeTravelTrendSeed, type TravelTrendSeed } from "../travel-series/travel-trend-seed";
+
+export default function TravelDatalabTop500({ onSelect, registered = [] }: { onSelect: (country:string, region:string, trend?:TravelTrendSeed) => void; registered?: {country:string;region:string}[] }) {
   const [date,setDate]=useState("");
   const [today,setToday]=useState("");
   const [raw,setRaw]=useState("");
@@ -92,7 +94,7 @@ export default function TravelDatalabTop500({ onSelect, registered = [] }: { onS
       {result.countries.slice(0,expanded?undefined:5).map((item,index)=><article key={item.country} className="rounded-xl border p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">{index+1}. {item.country}</h4><span className="text-xs text-slate-600">{item.count}개 · TOP100 {item.top100}개 · 최고 {item.bestRank}위</span></div>
         <p className="mt-2 text-sm">{item.keywords.slice(0,5).map(row=>row.rank+"위 "+row.keyword).join(" · ")}</p>
-        <div className="mt-2 flex flex-wrap gap-2">{[...new Set([item.country,...item.regions])].map(region=><button type="button" key={region} onClick={()=>onSelect(item.country,region)} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs text-blue-900">{region} {hasProject(item.country,region)?"프로젝트 열기":"등록"}</button>)}</div>
+        <div className="mt-2 flex flex-wrap gap-2">{[...new Set([item.country,...item.regions])].map(region=><button type="button" key={region} onClick={()=>onSelect(item.country,region,makeTravelTrendSeed({source:"naver-top500",sourceUrl:DATALAB_URL,asOf:selected.snapshot.date,country:item.country,region,top100Count:region===item.country?item.top100:undefined,keywords:item.keywords.filter(row=>region===item.country||classifyTravelKeyword(row.keyword)?.regions.includes(region)).slice(0,5).map(row=>row.keyword)}))} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs text-blue-900">{region} {hasProject(item.country,region)?"프로젝트 열기":"등록"}</button>)}</div>
         <details className="mt-2 text-xs"><summary>전체 집계 키워드 {item.count}개 · {item.score}점</summary><ol className="mt-2 space-y-2">{item.keywords.map(row=><li key={row.rank}>{row.rank}위 {row.keyword}</li>)}</ol></details>
       </article>)}
       {result.countries.length>5&&<button type="button" onClick={()=>setExpanded(value=>!value)} className="text-sm font-medium text-blue-800 underline">{expanded?"상위 5개만 보기":"나머지 "+(result.countries.length-5)+"개 나라 보기"}</button>}
