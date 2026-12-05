@@ -11,6 +11,7 @@ import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "./hawaii-topic-pl
 import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
 import { buildMonthDecisionTopics, buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
+import { buildProductTopic } from "./booking-product";
 import { buildVerifiedBookingTopics, buildVerifiedStayComparison } from "./verified-booking-plan";
 import { benchmarkPlanningBrief, buildFocusedTravelTopics, buildTravelFoundation, focusedSearchSubjects, focusedTopicMinimum, matchesTripExperience } from "./experience-topic-plan";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; queueBatch?: number; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[] };
@@ -82,7 +83,7 @@ function refreshPhuQuocTopics(seriesId: string, trip: Trip, existing: Topic[], s
   const existingById = new Map(existing.map(topic => [topic.id, topic]));
   const curatedIds = new Set(curated.map(topic => topic.id));
   const preserved = existing.filter(topic => !curatedIds.has(topic.id) && (
-    topic.priority || topic.edited || topic.status === "완료" ||
+    topic.priority || topic.edited || topic.status === "완료" || (topic.id.startsWith("evidence-web-") && topic.evidence?.length) ||
     (!topic.generated && topic.id !== "stay-location" && !topic.id.startsWith("evidence-")) ||
     localStorage.getItem("pickmom-trip-studio-performance/" + seriesId + "/" + topic.id) !== null
   )).map(classifyLegacyFlight);
@@ -116,9 +117,10 @@ function refreshFocusedTopics(seriesId: string, trip: Trip, previous: Topic[], r
   const localTopics = buildFocusedTravelTopics(trip, signals);
   const foundation = buildTravelFoundation(trip);
   const web = [...researched, ...(reuseResearch ? previous.filter(topic => topic.id.startsWith("evidence-web-")) : [])];
-  const approvedResearch = web.filter(topic => matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword ?? "") ||
+  const approvedResearch = web.filter(topic => (topic.kind === "예약형" && topic.evidence?.length) || matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword ?? "") ||
     matchesTripExperience(trip, topic.title, topic.keyword ?? ""));
-  const verified = [...namedStay, ...buildVerifiedBookingTopics(trip, Boolean(size?.children)), ...approvedResearch].filter(topic => topic.kind === "예약형" && topic.evidence?.length);
+  const reviewedRegional: Topic[] = isPhuQuoc(trip.region) ? buildPhuQuocTopics(signals) : buildHawaiiPlaceTopics(trip.region, signals);
+  const verified = [...namedStay, ...buildVerifiedBookingTopics(trip, Boolean(size?.children)), ...reviewedRegional, ...approvedResearch].filter(topic => topic.kind === "예약형" && topic.evidence?.length);
   const otherResearch = approvedResearch.filter(topic => topic.kind !== "예약형" || topic.evidence?.length);
   const candidates: Topic[] = [...verified, ...buildVerifiedStayComparison(trip), ...foundation, ...otherResearch, ...localTopics];
   const accepted: Topic[] = [];
@@ -361,7 +363,7 @@ export default function IndependentTravelSeries() {
         fetch("/api/travel-keywords?" + keywordQuery),
         fetch("/api/openai/travel-research", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: focused ? "focused-topics" : "editorial-topics", query: [
+        body: JSON.stringify({ mode: "focused-topics", query: [
           destination.scope === "country" ? "국가 전체 여행 " + destination.country + ". 지역별 여행 거점, 교통 동선과 하위 지역별 비교 주제를 조사." : "여행지 " + destination.country + " " + destination.region,
           "구성원 " + (trip.travelers.map(member => partyName(member) + " (" + partyCountLabel(member) + ")").join(", ") || "미정"),
           "성인 3명 또는 성인 4명 이상이면 성인 정원, 실제 침대, 추가 침대, 대형 객실과 복수 객실 비교를 우선하세요. 입력 인원은 여행 일행 기준이며 숙소 정원이나 아동 나이는 공식 확인 전 단정하지 마세요.",
@@ -390,7 +392,7 @@ export default function IndependentTravelSeries() {
       }
       const signals = observed.length ? observed : (target.signals ?? []);
       const webTopics = sources.length ? (data?.topics ?? []).flatMap((topic): Topic[] => {
-        if (!authoringKinds[topic.group] || !topicKey(topic.title) || (focused && !matchesTripExperience(trip, topic.title, topic.keyword) && !matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword)) || (trip.hotel && /항공권|여행\s*준비물|여행\s*시기/.test(topic.title))) return [];
+        if (!authoringKinds[topic.group] || !topicKey(topic.title) || (focused && topic.group !== "reservation" && !matchesTripExperience(trip, topic.title, topic.keyword) && !matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword)) || (trip.hotel && /항공권|여행\s*준비물|여행\s*시기/.test(topic.title))) return [];
         const search = signals.find(signal => topicKey(signal.keyword) === topicKey(topic.keyword));
         return [{
           id: "evidence-web-" + topicKey(topic.keyword).slice(0, 100), title: topic.title, keyword: search?.keyword ?? topic.keyword,
@@ -401,14 +403,14 @@ export default function IndependentTravelSeries() {
       const topics = focused
         ? refreshFocusedTopics(target.id, trip, target.topics, webTopics, signals)
         : isPhuQuoc(destination.region)
-          ? refreshPhuQuocTopics(target.id, trip, target.topics, signals)
+          ? appendResearchTopics(refreshPhuQuocTopics(target.id, trip, target.topics, signals), webTopics)
           : appendResearchTopics(target.topics, [...buildHawaiiPlaceTopics(trip.region, signals), ...webTopics]);
       const saved = save({ ...current, series: current.series.map(item => item.id === id ? { ...item, signals, sources: sources.length ? sources : item.sources, topics } : item) });
       const matched = topics.filter(topic => topic.search).length;
       const verifiedBookings = topics.filter(topic => topic.kind === "예약형" && topic.evidence?.length).length;
       const bookingTarget = Math.max(minimumReservationCount, Math.ceil(topics.length * 0.7));
       if (saved && focused && verifiedBookings < bookingTarget) {
-        updateStatus(`확인된 예약형 ${verifiedBookings}/${bookingTarget}편 · 실제 객실과 상품을 더 조사해야 해요.`);
+        updateStatus(`확인된 예약형 ${verifiedBookings}/${bookingTarget}편 · ${data ? "추가 상품 조사 대기" : "자동 상품 조사 연결이 필요해요. 확인한 공식 상품은 직접 추가할 수 있어요."}`);
         return;
       }
       const needDetails = focused && topics.length < focusedTopicMinimum;
@@ -505,6 +507,20 @@ export default function IndependentTravelSeries() {
     updateTopics(next);
   }
 
+  function addTopicForDestination(item: TripDestination, topic: Topic, product = false) {
+    const current = currentWorkspace.current;
+    const matchingSeries = current.series.filter(series => series.destinationId === item.id);
+    if (matchingSeries.some(series => series.topics.some(existing =>
+      topicKey(existing.title) === topicKey(topic.title) ||
+      (product && existing.kind === "예약형" && topicKey(existing.keyword ?? "") === topicKey(topic.keyword ?? "")),
+    ))) return product ? "이 여행지에 같은 상품의 예약형 글감이 있어요." : "이 여행지에 같은 제목의 글감이 있어요.";
+    const first = matchingSeries[0];
+    const series = first
+      ? current.series.map(entry => entry.id === first.id ? { ...entry, topics: [...entry.topics, topic] } : entry)
+      : [{ id: crypto.randomUUID(), title: item.region + " 여행 글감", region: item.region, destinationId: item.id, topics: [topic] }, ...current.series];
+    return save({ ...current, series }) ? undefined : "브라우저에 저장하지 못했어요. 다시 시도해 주세요.";
+  }
+
   const edited = topicForm && topicForm !== "new" ? topicForm : undefined;
   const linked = (item: TripDestination) => workspace.series.filter(series => series.destinationId === item.id);
   if (studio) return <main className="min-h-screen bg-[#f1f6fc] px-4 py-6 text-slate-900 sm:px-7 sm:py-10">
@@ -547,17 +563,14 @@ export default function IndependentTravelSeries() {
       }}
       onAddTopic={(item, stage, title, kind) => {
         if (!title || !kinds.includes(kind)) return "제목과 글 유형을 확인해 주세요.";
-        const current = currentWorkspace.current;
-        const matchingSeries = current.series.filter(series => series.destinationId === item.id);
-        if (matchingSeries.some(series => series.topics.some(topic => topicKey(topic.title) === topicKey(title)))) {
-          return "이 여행지에 같은 제목의 글감이 있어요.";
-        }
-        const topic: Topic = { id: crypto.randomUUID(), title, kind, status: "예정", stage: travelStages[stage], note: "", edited: true };
-        const first = matchingSeries[0];
-        const series = first
-          ? current.series.map(entry => entry.id === first.id ? { ...entry, topics: [...entry.topics, topic] } : entry)
-          : [{ id: crypto.randomUUID(), title: item.region + " 여행 글감", region: item.region, destinationId: item.id, topics: [topic] }, ...current.series];
-        return save({ ...current, series }) ? undefined : "브라우저에 저장하지 못했어요. 다시 시도해 주세요.";
+        return addTopicForDestination(item, { id: crypto.randomUUID(), title, kind, status: "예정", stage: travelStages[stage], note: "", edited: true });
+      }}
+      onSaveBookingProduct={(item, product) => {
+        const topic = buildProductTopic(item.region, product);
+        if (!topic) return "공식 상품명과 https 주소를 확인해 주세요. 상품명과 확인할 점은 제목으로 쓸 수 있게 간단히 적어 주세요.";
+        const failure = addTopicForDestination(item, { ...topic, id: crypto.randomUUID(), edited: true }, true);
+        if (!failure) setResearchStatus(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => id !== item.id)));
+        return failure;
       }}
       onManageSeries={() => {
         setProject(undefined);
@@ -660,6 +673,14 @@ export default function IndependentTravelSeries() {
               </select></label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="priority" defaultChecked={edited?.priority} />우선 작성 목록에 넣기</label>
               <label className="block text-sm">기획 메모<textarea name="note" defaultValue={edited?.note} rows={2} maxLength={1000} className={field} /></label>
+              {!!edited?.evidence?.length && <details className="text-sm text-[#604773]">
+                <summary className="cursor-pointer">글 작성에 참고할 상품 자료</summary>
+                <ul className="mt-2 space-y-1">
+                  {edited.evidence.filter(source => validTravelUrl(source.url)).map(source =>
+                    <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer" className="underline">{source.title}</a></li>,
+                  )}
+                </ul>
+              </details>}
               <div className="flex gap-2"><button className={primary}>저장</button><button type="button" className={secondary} onClick={() => setTopicForm(undefined)}>취소</button></div>
             </form>}
             {visible.length ? <ol className="divide-y divide-[#e6dfe9]">

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { buildProductTopic } from "../src/app/travel-series/booking-product.ts";
 import { buildVerifiedBookingTopics } from "../src/app/travel-series/verified-booking-plan.ts";
 import { destinationId, nhaTrang } from "../src/app/components/trip-photo-library.ts";
 import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-plan.ts";
@@ -149,6 +150,18 @@ test("Nha Trang opens with 30 distinct candidates spanning all seven stages", ()
   for (const keyword of ["오션뷰", "풀빌라", "키즈클럽", "라운딩"]) {
     assert.ok(priority.some(title => title.includes(keyword)));
   }
+});
+
+test("an official product is assigned to its stage for any supplied destination", () => {
+  const product = { category: "숙소·객실", name: "Hotel Sample Double", url: "https://hotel.example/rooms/double?utm_source=test#top", decision: "성인 2명 조식과 침대 조건" };
+  const topic = buildProductTopic("리스본", product);
+  assert.equal(topic.kind, "예약형");
+  assert.equal(topic.stage, "숙소 예약");
+  assert.match(topic.title, /^리스본 Hotel Sample Double/);
+  assert.equal(topic.evidence[0].url, "https://hotel.example/rooms/double");
+  assert.equal(buildProductTopic("방콕", { ...product, category: "패키지여행" }).stage, "일정과 예산");
+  assert.equal(buildProductTopic("도쿄", { ...product, url: "javascript:alert(1)" }), undefined);
+  assert.equal(buildProductTopic("서울", { ...product, name: "" }), undefined);
 });
 
 test("confirmed room topics work with Korean and English place names and no hotel input", () => {
