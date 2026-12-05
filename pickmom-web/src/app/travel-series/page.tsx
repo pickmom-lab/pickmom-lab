@@ -12,6 +12,7 @@ import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
 import { buildMonthDecisionTopics, buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, travelKindLabel, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
 import { buildVerifiedBookingTopics, buildVerifiedStayComparison } from "./verified-booking-plan";
+import { audiencePlanningBrief, buildAudienceSearchSubjects, buildAudienceTopicCandidates } from "./travel-audience-policy";
 import { benchmarkPlanningBrief, buildFocusedTravelTopics, buildTravelFoundation, focusedSearchSubjects, focusedTopicMinimum, matchesTripExperience } from "./experience-topic-plan";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; queueBatch?: number; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ResearchSource = { url: string; title: string };
@@ -71,7 +72,7 @@ function classifyLegacyFlight(topic: Topic): Topic {
 }
 
 function phuQuocTopicsFor(trip: Trip, signals: SearchSignal[] = []): Topic[] {
-  return [...buildPhuQuocTopics(signals), ...buildMonthDecisionTopics(trip)];
+  return [...buildPhuQuocTopics(signals), ...buildAudienceTopicCandidates(trip), ...buildMonthDecisionTopics(trip)];
 }
 
 function refreshPhuQuocTopics(seriesId: string, trip: Trip, existing: Topic[], signals: SearchSignal[] = []): Topic[] {
@@ -143,7 +144,7 @@ function refreshFocusedTopics(seriesId: string, trip: Trip, previous: Topic[], r
   const seasonal = buildMonthDecisionTopics({ ...trip, details: "" }).filter(topic =>
     topic.id !== "month-transport" || !trip.itinerary?.length,
   );
-  const candidates: Topic[] = [...rooms, ...buildVerifiedStayComparison(trip), ...foundation, ...seasonal, ...localTopics, ...otherResearch];
+  const candidates: Topic[] = [...rooms, ...buildVerifiedStayComparison(trip), ...buildAudienceTopicCandidates(trip), ...foundation, ...seasonal, ...localTopics, ...otherResearch];
   const accepted: Topic[] = [];
   for (const topic of candidates) {
     const keys = [topicKey(topic.title), topicKey(topic.keyword ?? topic.title), topic.id];
@@ -383,9 +384,9 @@ export default function IndependentTravelSeries() {
     updateStatus("실제 검색 제안과 웹 출처를 확인하고 있어요.");
     try {
       const focused = usesFocusedTopics(trip);
-      const subjects = focusedSearchSubjects(trip.details);
+      const subjects = buildAudienceSearchSubjects(trip, focusedSearchSubjects(trip.details));
       const keywordQuery = new URLSearchParams({ region: destination.region, hotel: trip.hotel });
-      if (focused) keywordQuery.set("focused", "1");
+      if (focused || subjects.length > 0) keywordQuery.set("focused", "1");
       for (const subject of subjects) keywordQuery.append("subject", subject);
       const [keywordResult, webResult] = await Promise.allSettled([
         fetch("/api/travel-keywords?" + keywordQuery),
@@ -399,7 +400,8 @@ export default function IndependentTravelSeries() {
           trip.season ? "여행 예정 월 " + trip.season + ". 해당 월의 운영 일정, 도보·차량 이동, 공휴일·행사, 예약 및 취소 조건을 공식 출처로 확인해 구체적인 글감으로 만들고, 촬영은 일몰과 우천 대안까지 확인하세요. 지역별 교통편과 렌터카 조건은 해당하는 경우에만 다루며 날짜·요금·기상은 확인 전 단정하지 마세요." : "",
           trip.itinerary?.length ? "공통 여행 일정 " + trip.itinerary.join(" → ") + ". 지역 간 이동은 공통 일정에만 생성하세요." : "",
           benchmarkPlanningBrief(trip, destination.country),
-          focused ? "기본 여행 질문과 실제 객실·요금제·패키지부터 확보하고, 추가 메모는 관련 단계에 반영하세요. 예약유도형은 발행 계획상 70%가 목표이지만 서로 다른 정보형과 비교형 질문도 글감 후보로 함께 제안하세요. 실제 상품명을 확인하고 객실명·침대·정원·뷰·조식·추가 비용 등 예약 직전 손님이 찾는 조건을 제목의 핵심으로 잡으세요. 메모에 없는 특수 활동과 일반 현지 체험은 생성하지 마세요. 다른 의도의 글감을 합쳐 최소 12편이 되게 하고, 유용한 글감이 더 확인되면 추가하세요. 모르는 상품과 일정을 만들어 채우지 말고 글감에 필요한 입력이나 검증 항목을 명시하세요. 장소·서비스·상품명을 출처에서 확인하고, 같은 의도는 한 편만 만드세요. 아래 질문과 중복된 글감은 피하세요. " + buildFocusedTravelTopics(trip).map(topic => topic.title).join(" / ") : "",
+          audiencePlanningBrief(trip),
+          focused ? "기본 여행 질문과 실제 객실·요금제·패키지부터 확보하고, 추가 메모는 관련 단계에 반영하세요. 예약유도형의 70% 목표는 발행 편성의 참고값일 뿐입니다. 확인된 수요·상품이 부족하면 정보형과 비교형을 제안하거나 부족한 근거를 표시하세요. 실제 상품명을 확인하고 객실명·침대·정원·뷰·조식·추가 비용 등 예약 직전 손님이 찾는 조건을 제목의 핵심으로 잡으세요. 메모에 없는 특화 활동과 시즌 행사도 실제 지역 관련 검색 근거 및 운영 출처가 있는 경우 별도 발견 후보로 제안하세요. 12편은 탐색 목표이며 근거가 없으면 더 적어도 됩니다. 모르는 상품과 일정을 만들어 채우지 말고 글감에 필요한 입력이나 검증 항목을 명시하세요. 장소·서비스·상품명을 출처에서 확인하고, 같은 의도는 한 편만 만드세요. 아래 질문과 중복된 글감은 피하세요. " + buildFocusedTravelTopics(trip).map(topic => topic.title).join(" / ") : "",
           "관심 활동 또는 여행 메모 " + (trip.details || "미입력. 목적지 공식 관광 안내에서 여행 준비와 체험 후보를 조사."),
           "주제마다 하나의 구매 결정 질문을 해결하세요. 객실 정원·침대 질문은 한 편으로 묶고, 총액 또는 조식, 위치 또는 이동, 실제 대안 비교는 별개로 구성하세요. 숙소를 지정한 경우 항공·일반 일정·준비물 같은 범용 주제는 제외하세요.",
         ].join("\n") }),
@@ -476,7 +478,7 @@ export default function IndependentTravelSeries() {
       region, travelers, season: String(values.get("season") || "").trim(),
       hotel: String(values.get("hotel") || "").trim(), details: String(values.get("details") || "").trim(),
     };
-    const series: Series = { id: crypto.randomUUID(), title, region, trip, destinationId: project?.id, topics: [...buildPartyRoomTopics(trip), ...buildTravelPlan(trip, newMix)] };
+    const series: Series = { id: crypto.randomUUID(), title, region, trip, destinationId: project?.id, topics: [...buildPartyRoomTopics(trip), ...buildAudienceTopicCandidates(trip), ...buildTravelPlan(trip, newMix)] };
     if (save({ ...workspace, series: [series, ...workspace.series], activeId: series.id })) {
       setSeriesForm(false);
       setTravelers([]);
