@@ -51,14 +51,19 @@ export async function GET(request: NextRequest) {
     힐로: ["", " 렌터카", " 화산", " 폭포", " 파머스마켓", " 숙소", " 공항"],
     하와이: ["", " 섬 이동", " 힐로", " 와이키키 힐로", " 렌터카", " 국내선"],
   };
-  const regional = localSuffixes[region] ?? ["", " 호텔", " 가족 숙소", " 공항", " 골프", " 키즈"];
+  const focused = request.nextUrl.searchParams.get("focused") === "1";
+  const details = request.nextUrl.searchParams.getAll("subject").map(value => value.trim().slice(0, 40)).filter(Boolean).slice(0, 6);
+  const regional = localSuffixes[region] ?? ["", " 호텔", " 가족 숙소", " 공항"];
   const aliases = [...new Set([...travelSearchAliases(subject), ...(hotel && region ? [region] : [])])];
   const keys = aliases.map(topicKey);
-  const queries = hotel
+  const queries = focused && details.length
+    ? details.map(detail => region + " " + detail)
+    : hotel
     ? [...["", " 조", " 리", " 객", " 주", " 수", " 비교"].map(suffix => subject + suffix), ...travelSearchAliases(subject).slice(1),
       ...(localSuffixes[region] ?? []).map(suffix => region + suffix)]
     : regional.map(suffix => subject + suffix);
-  const results = await Promise.allSettled([naverSuggestions(subject), ...queries.map(googleSuggestions)]);
+  const naverQueries = focused && details.length ? queries : [subject];
+  const results = await Promise.allSettled([...naverQueries.map(naverSuggestions), ...queries.map(googleSuggestions)]);
   const distinct = new Map<string, SearchSignal>();
   for (const result of results) {
     if (result.status !== "fulfilled") continue;

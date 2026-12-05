@@ -25,6 +25,7 @@ export function partyName(member: Companion) {
 export type Trip = {
   region: string;
   season: string;
+  routeOrigin?: string;
   travelers: Companion[];
   hotel: string;
   details: string;

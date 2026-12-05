@@ -13,8 +13,9 @@ export async function POST(request: NextRequest) {
   if (!apiKey) return NextResponse.json({ error: "OpenAI API 키가 연결되지 않았어요. 출처를 직접 입력할 수 있어요." }, { status: 503 });
 
   const body: unknown = await request.json().catch(() => null);
-  const query = body && typeof body === "object" && "query" in body && typeof body.query === "string" ? body.query.trim().slice(0, 2200) : "";
-  const editorialMode = Boolean(body && typeof body === "object" && "mode" in body && body.mode === "editorial-topics");
+  const query = body && typeof body === "object" && "query" in body && typeof body.query === "string" ? body.query.trim().slice(0, 4500) : "";
+  const focusedMode = Boolean(body && typeof body === "object" && "mode" in body && body.mode === "focused-topics");
+  const editorialMode = focusedMode || Boolean(body && typeof body === "object" && "mode" in body && body.mode === "editorial-topics");
   const topicMode = editorialMode || Boolean(body && typeof body === "object" && "mode" in body && body.mode === "topics");
   const roomMode = Boolean(body && typeof body === "object" && "mode" in body && body.mode === "rooms");
   if (!query) return NextResponse.json({ error: "조사할 여행지나 주제를 입력해 주세요." }, { status: 400 });
@@ -42,7 +43,12 @@ export async function POST(request: NextRequest) {
           "비교형은 같은 여행 조건에서 실제로 선택 가능한 구체적 대안을 찾고, 비교 기준을 독자 질문에 넣으세요. 확인 자료 없이 인기 순위를 붙이지 마세요.",
           "골프와 키즈 프로그램처럼 활동을 입력했다면 활동별로 검색어를 분리하세요. 예를 들어 골프장과 골프 비용, 키즈클럽 연령과 보호자 동반 조건을 각각 조사하세요.",
           "날씨, 위치, 일정, 일반 항공권 수하물·좌석·여권 준비는 정보형입니다. 예약형은 공식 출처에서 확인된 특정 숙소의 객실·요금제 또는 투어·입장권·패키지 한 상품의 이름과 예약 조건을 다루세요. 비교형은 실제 예약 가능한 두 가지 이상의 상품명을 명시하고 같은 날짜·인원·포함 범위의 총액과 조건으로 비교하세요. 상품이 특정되지 않는 일반 체크리스트와 이동 방식 안내는 정보형으로 제안하세요.",
-          ...(editorialMode ? [...editorialTitleRules, "30편을 목표로 예약형 11편, 정보형 11편, 비교형 8편을 제안하되, 출처가 부족하면 확인 가능한 개수만 반환하세요."] : ["세 유형을 포함해 최대 12개를 작성하세요."]),
+          ...(editorialMode ? [
+            ...editorialTitleRules,
+            focusedMode
+              ? "기존 글감과 합쳐 최소 12편이 되도록 충분한 서로 다른 글감을 찾아주세요. 더 좋은 글감이 확인되면 12편을 넘어도 됩니다. 입력에 적힌 계획과 경험을 우선하고, 하나의 검색 질문을 다른 말로 반복하지 마세요. 실제 장소·업체·이동 경로와 조건을 확인해 제목에 쓰세요. 같은 주제에 오전/오후·인원·장비·환불 질문을 일괄 생성하지 마세요. 참고 블로그에서 유용했던 짐보관·샤워·이동 마감, 객실의 상세 조건처럼 실제 일정이나 비용을 바꾸는 단서를 활용하되 메모와 연결되는 경우만 고르세요. 출처가 부족하면 사실을 만들지 말고 확인할 항목을 안내하세요."
+              : "출처로 뒷받침되는 서로 다른 주제만 최대 12편 제안하세요.",
+          ] : ["세 유형을 포함해 최대 12개를 작성하세요."]),
           "각 줄은 글감 | 정보형 또는 비교형 또는 예약형 | 핵심 검색어 | 자연스러운 제목 | 독자가 알고 싶은 내용 형식으로 작성하세요.",
           "글감 줄에는 웹 인용 표기를 넣지 말고, 별도 마지막 문장에 참고 근거를 웹 인용으로 제공하세요.",
         ].join("\n") : [
@@ -69,7 +75,7 @@ export async function POST(request: NextRequest) {
       }
     }
     if (!memo || !sources.size) return NextResponse.json({ error: "인용 가능한 웹 출처를 받지 못했어요." }, { status: 502 });
-    const topics = topicMode ? parseTravelTopicSuggestions(memo, editorialMode ? 30 : 15) : undefined;
+    const topics = topicMode ? parseTravelTopicSuggestions(memo, focusedMode ? 30 : 12) : undefined;
     if (topicMode && !topics?.length) return NextResponse.json({ error: "검색 결과에서 사용할 수 있는 글감을 받지 못했어요." }, { status: 502 });
     return NextResponse.json({ memo, topics, sources: Array.from(sources, ([url, title]) => ({ url, title })) }, { headers: { "Cache-Control": "no-store" } });
   } catch {

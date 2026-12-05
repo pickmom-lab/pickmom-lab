@@ -309,7 +309,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         for (const area of areas) {
           if (topicsFor(area).length) continue;
           const areaHotel = areas.length > 1 ? areaHotels[area.region] ?? "" : hotel;
-          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: details.trim(), season: travelMonth })) {
+          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: details.trim(), season: travelMonth, routeOrigin: parent.scope === "country" ? undefined : parent.region })) {
             setError("하위 여행지는 저장했지만 일부 글감을 저장하지 못했어요. 다시 시도해 주세요.");
             return;
           }
@@ -480,9 +480,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
               <input className={field} value={areaHotels[place] ?? ""} maxLength={120} onChange={event => setAreaHotels(previous => ({ ...previous, [place]: event.target.value }))} />
             </label>)}
           </div> : <label className="grid gap-1 text-sm">숙소 이름 (선택)<input className={field} value={hotel} maxLength={120} onChange={event => setHotel(event.target.value)} placeholder="예: 알마 리조트" /></label>}
-          <label className="grid gap-1 text-sm">관심 활동이나 직접 이용한 경험 (선택)<textarea className={field} rows={3} value={details} maxLength={700} onChange={event => setDetails(event.target.value)} placeholder="예: 골프 라운딩, 보호자와 함께한 키즈 프로그램" /></label>
+          <label className="grid gap-1 text-sm">관심 활동이나 직접 이용한 경험 (선택)<textarea className={field} rows={5} value={details} maxLength={1400} onChange={event => setDetails(event.target.value)} placeholder="예: 마요르카에서 웨딩 스냅을 찍을 예정이에요. 바르셀로나에서 이동하고, 도착 후 렌터카를 빌려 해변과 구시가지를 돌고 싶어요." /></label>
           <div className="rounded-xl bg-sky-50 p-3 text-sm text-slate-700">
-            <p>비교 글감 예시 · 조식 포함과 불포함, 시내 숙소와 리조트, 골프 라운딩 총비용과 이동 조건</p>
+            <p>가본 장소나 계획 중인 코스, 실제로 고민한 예약 조건을 적어주면 관련 글감부터 만들어요.</p>
             <p className="mt-1 text-xs">글감 만들기를 선택하면 입력한 조건으로 웹 출처도 조사해요.</p>
           </div>
           <div className="flex flex-wrap gap-2">
