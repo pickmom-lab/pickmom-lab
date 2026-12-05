@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
 import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, saveDestinations, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
+import TravelDatalabTop500 from "./travel-datalab-top500";
 import { TemplateSettings } from "./travel-template";
 import { companions, kinds, travelKindLabel, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
@@ -440,6 +441,12 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     </header>
     {error && <p className="rounded-lg border border-rose-200 bg-white p-3 text-sm text-rose-800" role="status">{error}</p>}
     {!selected ? <>
+      <TravelDatalabTop500 onSelect={(market, place) => {
+        setCreated(undefined); setCreatedAreas([]); setParentDraft(undefined);
+        setCountry(market); setCountryOpen(true); setCountryCandidates([{country:market,label:market}]);
+        setRegion(place); setHotel(""); setDetails(""); setAreaHotels({}); setTraveler(undefined); setTravelMonth("");
+        setError(""); setAdding(true);
+      }} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-lg font-semibold">관리 중인 여행시리즈</h3>
         <div className="flex gap-2"><button className={secondary} onClick={onManageSeries}>저장된 연재 관리</button>
