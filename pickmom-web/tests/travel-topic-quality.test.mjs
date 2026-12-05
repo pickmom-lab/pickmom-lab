@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { matchesTravelAudience, selectTravelTopicCandidates, travelResearchContext, travelTopicEvidenceLevel } from "../src/app/travel-series/travel-topic-quality.ts";
+import { matchesTravelAudience, selectTravelTopicCandidates, travelResearchContext, travelTopicEvidenceLevel, measuredMonthlyDemand } from "../src/app/travel-series/travel-topic-quality.ts";
 
 const trip = (travelers, extra = {}) => ({ region:"나트랑", hotel:"", season:"1월", travelers, details:"", ...extra });
 const topic = (id, title, extra = {}) => ({ id, title, ...extra });
@@ -40,4 +40,19 @@ test("all meaningful request changes invalidate research context; equivalent ord
   }
   assert.equal(travelResearchContext({...base,details:" 골프 "}),key);
   assert.equal(travelResearchContext(trip(["아이랑","대가족"])),travelResearchContext(trip(["대가족","아이랑"])));
+});
+
+
+test("automatic audience leaves demand-led regional topics open and ranks comparable Naver counts",()=>{
+  const tripWithoutAudience=trip([]);
+  const item=(id,keyword,pc,mobile,provider="naver")=>topic(id,keyword,{keyword,search:{keyword,provider,pc,mobile},evidence:[{url:"https://example.com/source"}]});
+  const hotel=item("room","나트랑 가족 객실",20,100);
+  const activity=item("festival","나트랑 축제",50,1000);
+  const golf=item("golf","나트랑 골프",200,300);
+  const unknown=item("unknown","나트랑 야시장","<10",500);
+  const suggestion=item("google","나트랑 커플 투어",1000,1000,"google");
+  assert.equal(measuredMonthlyDemand(activity),1050);
+  assert.equal(measuredMonthlyDemand(unknown),undefined);
+  assert.equal(measuredMonthlyDemand(suggestion),undefined);
+  assert.deepEqual(selectTravelTopicCandidates(tripWithoutAudience,[hotel,golf,activity,unknown,suggestion]).map(x=>x.id),["festival","golf","room","unknown","google"]);
 });

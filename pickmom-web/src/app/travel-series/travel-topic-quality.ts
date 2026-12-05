@@ -4,7 +4,7 @@ type Candidate = { id: string; title: string; keyword?: string; note?: string; s
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 export function travelResearchContext(trip: Trip) {
-  return JSON.stringify([trip.region.trim(), trip.hotel.trim(), trip.season.trim(), [...trip.travelers].sort(), trip.details.trim(), trip.routeOrigin?.trim() ?? "", trip.itinerary ?? []]);
+  return JSON.stringify([trip.region.trim(), trip.hotel.trim(), trip.season.trim(), [...trip.travelers].sort(), trip.details.trim(), trip.routeOrigin?.trim() ?? "", trip.itinerary ?? [], trip.trend ?? null]);
 }
 
 /** Applies to newly generated recommendations, never to manually approved or published work. */
@@ -34,11 +34,20 @@ export function travelTopicEvidenceLevel(topic: Candidate) {
   return matched && source ? 3 : matched ? 2 : source ? 1 : 0;
 }
 
+/** Only complete numeric Naver counts are comparable. A "<10" value is not an exact count. */
+export function measuredMonthlyDemand(topic: Candidate): number | undefined {
+  const signal=topic.search;
+  if(!signal || signal.provider!=="naver" || normalize(signal.keyword)!==normalize(topic.keyword??topic.title))return;
+  const count=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)&&v>=0?v:typeof v==="string"&&/^\d+$/.test(v)?Number(v):undefined;
+  const pc=count(signal.pc),mobile=count(signal.mobile);
+  return pc!==undefined&&mobile!==undefined?pc+mobile:undefined;
+}
+
 /** Exact duplicate control and evidence-first sorting; no fabricated quota fill. */
 export function selectTravelTopicCandidates<T extends Candidate>(trip: Trip, candidates: readonly T[], protectedTopics: readonly Candidate[] = []): T[] {
   const used = new Set(protectedTopics.flatMap(topic => [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title)]));
   const eligible = candidates.filter(topic => matchesTravelAudience(trip, topic));
-  const ranked = [...eligible].sort((a, b) => travelTopicEvidenceLevel(b) - travelTopicEvidenceLevel(a));
+  const ranked = [...eligible].sort((a, b) => travelTopicEvidenceLevel(b) - travelTopicEvidenceLevel(a) || (measuredMonthlyDemand(b) ?? -1) - (measuredMonthlyDemand(a) ?? -1));
   return ranked.filter(topic => {
     const keys = [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title)].filter(Boolean);
     if (!keys.length || !normalize(topic.title) || keys.some(key => used.has(key))) return false;
