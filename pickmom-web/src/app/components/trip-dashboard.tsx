@@ -7,7 +7,6 @@ import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
 import { companions, kinds, travelKindLabel, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
-import { productStages, type BookingProduct, type ProductCategory } from "../travel-series/booking-product";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
 type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; queueBatch?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
@@ -18,7 +17,7 @@ type Props = {
   onWrite: (destination: TripDestination, topicId: string) => void;
   onSetQueued: (topicIds: string[], queued: boolean) => boolean;
   onAddTopic: (destination: TripDestination, stage: number, title: string, kind: Kind) => string | undefined;
-  onSaveBookingProduct: (destination: TripDestination, product: BookingProduct) => string | undefined;
+  onDeleteTopics: (ids: string[]) => boolean;
   onManageSeries: () => void;
   onCreatePlan: (destination: TripDestination, trip: Trip, linkedGroup?: boolean) => boolean;
   onDeletePlan: (destination: TripDestination) => boolean;
@@ -149,56 +148,6 @@ function InlineTopicForm({ stage, onSave, onCancel }: {
   </form>;
 }
 
-function BookingProductForm({ destinations, activeId, onSave }: {
-  destinations: TripDestination[];
-  activeId: string;
-  onSave: Props["onSaveBookingProduct"];
-}) {
-  const [feedback, setFeedback] = useState<{ text: string; error: boolean }>();
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const target = destinations.find(item => item.id === values.get("destination"));
-    if (!target || !values.has("confirmed")) return;
-    const failure = onSave(target, {
-      category: String(values.get("category")) as ProductCategory,
-      name: String(values.get("name") ?? ""),
-      url: String(values.get("url") ?? ""),
-      decision: String(values.get("decision") ?? ""),
-    });
-    setFeedback({ text: failure ?? "예약유도형 글감을 추가했어요.", error: Boolean(failure) });
-    if (!failure) form.reset();
-  }
-  return <details className="mb-4 rounded-xl border border-blue-100 px-3 py-2">
-    <summary className="cursor-pointer text-sm font-semibold text-blue-900">공식 상품으로 예약유도형 글감 추가</summary>
-    <form aria-label="공식 예약 상품" className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={submit}>
-      <label className="grid gap-1 text-sm">여행지
-        <select className={field} name="destination" defaultValue={activeId}>
-          {destinations.map(item => <option key={item.id} value={item.id}>{item.region}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-1 text-sm">상품 유형
-        <select className={field} name="category">{Object.keys(productStages).map(category => <option key={category}>{category}</option>)}</select>
-      </label>
-      <label className="grid gap-1 text-sm">공식 상품명
-        <input className={field} name="name" required maxLength={120} placeholder="예: 호텔명과 정확한 객실명" />
-      </label>
-      <label className="grid gap-1 text-sm">공식 상품 주소
-        <input className={field} name="url" type="url" required maxLength={1500} placeholder="https://" />
-      </label>
-      <label className="grid gap-1 text-sm sm:col-span-2">예약 전 확인할 점
-        <input className={field} name="decision" required maxLength={180} placeholder="예: 성인 3명 투숙 시 침대 배치와 조식 포함 조건" />
-      </label>
-      <label className="flex items-center gap-2 text-sm sm:col-span-2">
-        <input type="checkbox" name="confirmed" required /> 공식 페이지에서 이 상품명을 확인했어요
-      </label>
-      <div className="sm:col-span-2"><button type="submit" className={primary}>예약유도형 글감 추가</button></div>
-      {feedback && <p role={feedback.error ? "alert" : "status"} className="text-sm sm:col-span-2">{feedback.text}</p>}
-    </form>
-  </details>;
-}
-
 function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel?: string }) {
   return <div className="min-w-0 flex-1">
     <div className="flex flex-wrap items-center gap-2 text-xs text-blue-800">
@@ -215,7 +164,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
   </div>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQueued, onAddTopic, onSaveBookingProduct, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQueued, onAddTopic, onDeleteTopics, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [created, setCreated] = useState<TripDestination>();
@@ -443,6 +392,18 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     });
   }
 
+  function deleteSelectedTopics(ids: string[]) {
+    if (!ids.length || !window.confirm(`이 단계에서 선택한 글감 ${ids.length}편을 삭제할까요?`)) return;
+    if (!onDeleteTopics(ids)) {
+      setError("선택한 글감을 삭제하지 못했어요. 다시 시도해 주세요.");
+      return;
+    }
+    const removed = new Set(ids);
+    setError("");
+    setSelectedTopicIds(previous => new Set([...previous].filter(id => !removed.has(id))));
+    setQueueMessage(`글감 ${ids.length}편을 삭제했어요.`);
+  }
+
   function saveQueue(ids: string[], queued: boolean) {
     if (!onSetQueued(ids, queued)) {
       setError("작성 대기 목록을 저장할 수 없어요. 다시 시도해 주세요.");
@@ -664,7 +625,6 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         {!!research?.sources.length && <details className="mb-3 text-sm text-blue-800"><summary>웹 조사 출처</summary>
           <ul className="mt-2 space-y-1">{research.sources.map(({ url, title }) => <li key={url}><a className="underline" href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
         </details>}
-        <BookingProductForm key={selected.id + "/" + filterProjectId} destinations={visibleProjects} activeId={filterProjectId || selected.id} onSave={onSaveBookingProduct} />
         <p className="mb-3 text-sm text-slate-600">글감을 체크한 뒤 작성 예정 버튼을 누르면 작성 대기에 들어가요.</p>
         {queueMessage && <p role="status" className="mb-3 text-sm text-blue-900">{queueMessage}</p>}
         <div className="mb-4 flex flex-wrap gap-2">
@@ -677,14 +637,23 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           </label>
           {selectedTopicIds.size > 0 && <button type="button" className={primary} onClick={() => saveQueue([...selectedTopicIds], true)}>작성 예정 · {selectedTopicIds.size}편</button>}
         </div>
-        <GroupedTopics groups={topicGroups} showHeadings showEmptyStages renderStageAction={index =>
-          <button type="button" className={iconButton} aria-label={travelStages[index] + " 글감 추가"}
-            aria-expanded={addStage === index} onClick={() => setAddStage(addStage === index ? undefined : index)}>
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
-        } renderStageForm={index => addStage === index && <InlineTopicForm
+        <GroupedTopics groups={topicGroups} showHeadings showEmptyStages renderStageAction={index => {
+          const selectedIds = topics.filter(topic => topic.stage === index && selectedTopicIds.has(topic.id) && topic.status === "아이디어").map(topic => topic.id);
+          return <div className="flex items-center gap-1">
+            <button type="button" className={iconButton} aria-label={travelStages[index] + " 글감 추가"}
+              aria-expanded={addStage === index} onClick={() => setAddStage(addStage === index ? undefined : index)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+            <button type="button" className={iconButton + " text-rose-700 disabled:opacity-35"} aria-label={travelStages[index] + " 선택 글감 삭제"}
+              title="선택한 글감 삭제" disabled={!selectedIds.length} onClick={() => deleteSelectedTopics(selectedIds)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M5 12h14" />
+              </svg>
+            </button>
+          </div>;
+        }} renderStageForm={index => addStage === index && <InlineTopicForm
           stage={travelStages[index]} onCancel={() => setAddStage(undefined)}
           onSave={(title, kind) => onAddTopic(visibleProjects.length === 1 ? visibleProjects[0] : selected, index, title, kind)}
         />} renderTopic={topic => <>
