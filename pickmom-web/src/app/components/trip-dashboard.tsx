@@ -5,6 +5,7 @@ import { nhaTrangExperience, travelStages } from "./nha-trang-plan";
 import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDestination, saveDestinations, type TripDestination } from "./trip-photo-library";
 import TripLibrary from "./trip-library";
 import TravelDatalabTop500 from "./travel-datalab-top500";
+import { trendForDestination, type TravelTrendSeed } from "../travel-series/travel-trend-seed";
 import { TemplateSettings } from "./travel-template";
 import { companions, kinds, travelKindLabel, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
@@ -180,6 +181,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   const [queueMessage, setQueueMessage] = useState("");
   const [country, setCountry] = useState("");
   const [region, setRegion] = useState("");
+  const [trendSeed, setTrendSeed] = useState<TravelTrendSeed>();
   const [traveler, setTraveler] = useState<Companion>();
   const [countryCandidates, setCountryCandidates] = useState<CountryCandidate[]>([]);
   const [countryOpen, setCountryOpen] = useState(false);
@@ -238,6 +240,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     setCreatedAreas(areas);
     setAdding(false);
     setRegion("");
+    setTrendSeed(undefined);
     setCountry("");
     setCountryOpen(false);
     setCountryCandidates([]);
@@ -323,12 +326,12 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           if (topicsFor(area).length) continue;
           const areaHotel = areas.length > 1 ? areaHotels[area.region] ?? "" : hotel;
           const areaNotes = notesForTripStop(details, area.region, areas.map(item => item.region));
-          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: areaNotes, season: travelMonth })) {
+          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: areaNotes, season: travelMonth, trend: trendForDestination(trendSeed, area.country, area.region) })) {
             setError("하위 여행지는 저장했지만 일부 글감을 저장하지 못했어요. 다시 시도해 주세요.");
             return;
           }
         }
-        if ((parent.itinerary?.length || !topicsFor(parent).length) && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: parent.scope === "country" ? "" : details.trim(), season: travelMonth, itinerary: parent.itinerary }, true)) {
+        if ((parent.itinerary?.length || !topicsFor(parent).length) && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: parent.scope === "country" ? "" : details.trim(), season: travelMonth, itinerary: parent.itinerary, trend: trendForDestination(trendSeed, parent.country, parent.region) }, true)) {
           setError("하위 지역 글감은 저장했지만 상위 여행지의 전체 글감을 저장하지 못했어요.");
           return;
         }
@@ -343,7 +346,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         destination = updated.find(item => item.id === id);
       }
       if (!destination) throw new Error("Destination missing");
-      if (!onCreatePlan(destination, { region: destination.region, travelers: [traveler], hotel: hotel.trim(), details: details.trim(), season: travelMonth })) {
+      if (!onCreatePlan(destination, { region: destination.region, travelers: [traveler], hotel: hotel.trim(), details: details.trim(), season: travelMonth, trend: trendForDestination(trendSeed, destination.country, destination.region) })) {
         setError("여행지는 저장했지만 글감은 저장하지 못했어요. 다시 시도해 주세요.");
         return;
       }
@@ -441,11 +444,12 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     </header>
     {error && <p className="rounded-lg border border-rose-200 bg-white p-3 text-sm text-rose-800" role="status">{error}</p>}
     {!selected ? <>
-      <TravelDatalabTop500 registered={destinations} onSelect={(market, place) => {
+      <TravelDatalabTop500 registered={destinations} onSelect={(market, place, trend) => {
         const existing = destinations.find(item => item.country === market && item.region === place);
         if (existing) { open(existing); return; }
         setCreated(undefined); setCreatedAreas([]); setParentDraft(undefined);
         setCountry(market); setCountryOpen(true); setCountryCandidates([{country:market,label:market}]);
+        setTrendSeed(trend);
         setRegion(place); setHotel(""); setDetails(""); setAreaHotels({}); setTraveler(undefined); setTravelMonth("");
         setError(""); setAdding(true);
       }} />
@@ -456,6 +460,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
             setCreated(undefined);
             setCreatedAreas([]);
             setParentDraft(undefined);
+            setTrendSeed(undefined);
             setAdding(value => !value);
           }}>{adding ? "닫기" : "여행지 추가"}</button></div>
       </div>
@@ -479,18 +484,20 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm">{parentDraft ? "하위 지역" : "국가 또는 지역"}<input className={field} required disabled={saving} list="studio-regions" value={region} maxLength={140} onChange={event => {
               setRegion(event.target.value);
+              setTrendSeed(undefined);
               setCountryCandidates([]);
               setError("");
             }} placeholder={parentDraft ? "예: 와이키키, 힐로" : "예: 하와이, 와이키키, 힐로"} /></label>
             <datalist id="studio-regions">{suggestedRegions(country).map(name => <option key={name} value={name} />)}</datalist>
             {parentDraft ? <p className="self-end pb-2 text-sm text-slate-600">{parentDraft.country} · 상위 여행지 {parentDraft.region}</p> : countryOpen ? <label className="grid gap-1 text-sm">국가
-              <select className={field} value={country} disabled={saving} onChange={event => setCountry(event.target.value)}>
+              <select className={field} value={country} disabled={saving} onChange={event => { setCountry(event.target.value); setTrendSeed(undefined); }}>
                 <option value="">자동으로 찾기</option>
                 {countryCandidates.length > 0 && <optgroup label="지역 검색 결과">{countryCandidates.map(item => <option key={item.country} value={item.country}>{item.label}</option>)}</optgroup>}
                 <optgroup label="전체 국가 및 지역">{Array.from(new Set([...countryOptions, ...destinations.map(item => item.country)])).filter(name => !countryCandidates.some(item => item.country === name)).map(name => <option key={name} value={name}>{name}</option>)}</optgroup>
               </select>
             </label> : <div className="self-end text-sm text-slate-600"><button type="button" className="text-blue-800 underline" onClick={() => setCountryOpen(true)}>국가 직접 선택</button></div>}
           </div>
+          {trendSeed && <p className="rounded-lg bg-sky-50 p-2 text-xs text-slate-700">선택한 트렌드 근거: {trendSeed.asOf} · {trendSeed.country} {trendSeed.region} · {trendSeed.keywords.join(", ") || "지역 검색 신호"} (여행 경험이 아닌 조사 참고값)</p>}
           <p className="text-xs text-slate-600">{parentDraft ? "여러 지역은 쉼표로 나눠 적을 수 있어요." : "나라만 적으면 국가 전체를 열어요. 여러 지역을 쉼표로 나눠 쓰면 입력 순서대로 여행 코스를 만들어요."}</p>
           {linkedRoute && linkedRoute.places.length > 0 && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-blue-950" role="status">
             {!parentDraft && parsedRoute?.itinerary ? `${parsedRoute.country ? parsedRoute.country + " 여행 · " : "방문 순서 · "}${parsedRoute.itinerary.join(" → ")}` : `${linkedRoute.parent} 아래에 ${linkedRoute.places.join(", ")}를 연결해요.`}
@@ -568,6 +575,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
               setSelected(undefined);
               setCreated(undefined);
               setCreatedAreas([]);
+              setTrendSeed(undefined);
               setParentDraft(selected);
               setCountry(selected.country);
               setCountryOpen(false);
