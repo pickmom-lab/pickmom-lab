@@ -5,6 +5,7 @@ export const DATALAB_URL = "https://m.datalab.naver.com/sPopularKeyword.naver";
 const normalized = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 export function parseTop500(text: string): RankRow[] {
+  if (text.length > 250_000) throw new Error("원본 순위 텍스트는 25만 자 이하로 등록해 주세요.");
   const rows: RankRow[] = [];
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   for (let i=0; i<lines.length; i++) {
@@ -19,7 +20,7 @@ export function parseTop500(text: string): RankRow[] {
     }
   }
   const sorted = rows.sort((a,b)=>a.rank-b.rank);
-  if (sorted.length !== 500 || sorted.some((row,index)=>row.rank !== index+1 || !normalized(row.keyword))) {
+  if (sorted.length !== 500 || sorted.some((row,index)=>row.rank !== index+1 || !normalized(row.keyword) || row.keyword.length > 200)) {
     throw new Error("해외여행 1~500위가 각각 한 번씩 있어야 합니다. 현재 " + rows.length + "행입니다.");
   }
   if (new Set(sorted.map(row=>normalized(row.keyword))).size !== 500) throw new Error("중복 검색어가 있습니다. 원본 목록을 다시 확인해 주세요.");
@@ -79,7 +80,7 @@ export function rankTravelMarkets(rows: RankRow[], overrides: Record<string,stri
   const unclassified: RankRow[] = [];
   for (const row of rows) {
     const automatic = classifyTravelKeyword(row.keyword);
-    const override = overrides[row.keyword];
+    const override = Object.hasOwn(overrides, row.keyword) ? overrides[row.keyword] : undefined;
     const match = override ? {country:override,regions:automatic?.country===override?automatic.regions:[]} : automatic;
     if (!match) {unclassified.push(row); continue;}
     const group = groups.get(match.country) ?? {country:match.country,count:0,top100:0,bestRank:500,score:0,regions:[],keywords:[]};
@@ -91,4 +92,49 @@ export function rankTravelMarkets(rows: RankRow[], overrides: Record<string,stri
   }
   const countries=[...groups.values()].sort((a,b)=>b.score-a.score||b.top100-a.top100||a.bestRank-b.bestRank||a.country.localeCompare(b.country,"ko"));
   return {countries,unclassified,classified:rows.length-unclassified.length};
+}
+
+/** One bounded local cache. A successful refresh replaces the previous snapshot. */
+export type LatestRankCache = { snapshot: RankSnapshot; overrides: Record<string,string>; dictionary: number };
+export const LATEST_RANK_CACHE_KEY = "pickmom-travel-datalab-top500-v2";
+export const LEGACY_RANK_CACHE_KEY = "pickmom-travel-datalab-top500-v1";
+
+export function koreaDate(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(now);
+  const part = (name:string) => parts.find(item=>item.type===name)?.value ?? "";
+  return part("year")+"-"+part("month")+"-"+part("day");
+}
+export function validRankDate(date:string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(date+"T00:00:00Z");
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0,10)===date;
+}
+export function isTodayRanking(cache:LatestRankCache, today=koreaDate()) {
+  return cache.snapshot.date===today;
+}
+export function replaceLatestRankCache(previous:LatestRankCache | undefined, date:string, rows:RankRow[], today=koreaDate()):LatestRankCache {
+  if (!validRankDate(date) || date>today) throw new Error("실제 조회 기준일을 선택해 주세요.");
+  if (previous && date<previous.snapshot.date) throw new Error("이미 더 최신 순위가 있어요. 최신 날짜 데이터만 유지합니다.");
+  const verified = parseTop500(rows.map(row=>row.rank+"\t"+row.keyword).join("\n"));
+  return {snapshot:{category:"해외여행",date,source:DATALAB_URL,rows:verified},overrides:{},dictionary:MARKET_DICTIONARY_VERSION};
+}
+
+/** Migration of the former history array. Invalid records are ignored; only the newest valid one survives. */
+export function readLatestRankCache(value:unknown,today=koreaDate()):LatestRankCache | undefined {
+  const candidates = Array.isArray(value)?value:[value];
+  const valid:LatestRankCache[]=[];
+  for (const item of candidates) {
+    if (!item || typeof item!=="object") continue;
+    const candidate=item as Partial<LatestRankCache>;
+    const snap=candidate.snapshot;
+    if (!snap || snap.category!=="해외여행" || snap.source!==DATALAB_URL || typeof snap.date!=="string" || !Array.isArray(snap.rows) || snap.rows.length!==500) continue;
+    if (snap.rows.some(row=>!row || typeof row.rank!=="number" || typeof row.keyword!=="string")) continue;
+    try {
+      const cache=replaceLatestRankCache(undefined,snap.date,snap.rows,today);
+      const entries=Object.entries(candidate.overrides??{}).filter(([keyword,country])=>typeof country==="string" && country.trim().length>0 && country.length<=60 && cache.snapshot.rows.some(row=>row.keyword===keyword));
+      cache.overrides=Object.fromEntries(entries);
+      valid.push(cache);
+    } catch { /* malformed or future snapshots cannot replace the latest valid result */ }
+  }
+  return valid.sort((a,b)=>b.snapshot.date.localeCompare(a.snapshot.date))[0];
 }
