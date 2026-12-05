@@ -4,7 +4,7 @@ type Candidate = { id: string; title: string; keyword?: string; note?: string; s
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 export function travelResearchContext(trip: Trip) {
-  return JSON.stringify([trip.region.trim(), trip.hotel.trim(), trip.season.trim(), [...trip.travelers].sort(), trip.details.trim(), trip.routeOrigin?.trim() ?? "", trip.itinerary ?? []]);
+  return JSON.stringify([trip.region.trim(), trip.hotel.trim(), trip.season.trim(), [...trip.travelers].sort(), trip.details.trim(), trip.routeOrigin?.trim() ?? "", trip.itinerary ?? [], trip.trend ?? null]);
 }
 
 /** Applies to newly generated recommendations, never to manually approved or published work. */
