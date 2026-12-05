@@ -19,12 +19,12 @@ export function matchesTravelAudience(trip: Trip, topic: Candidate) {
     if (/4인\s*가족|아동\s*(?:조식|요금|나이)|아이\s*(?:랑|와|동반)|키즈|유모차|커플/.test(text)) return false;
   }
   if (people.length === 1 && people[0] === "아이랑") {
-    if (/커플\s*(?:전용|여행|숙소)|대가족|성인\s*[3-9]\s*명\s*(?:객실|예약)|[6-9]\s*인\s*가족/.test(text)) return false;
+    if (/커플|대가족|성인\s*[3-9]\s*명\s*(?:객실|예약)|[6-9]\s*인\s*가족/.test(text)) return false;
   }
   if (people.length === 1 && people[0] === "대가족") {
-    if (/커플\s*(?:전용|여행|숙소)|4인\s*가족|성인\s*2명\s*[·,＋+]?\s*(?:아동|아이)\s*2명/.test(text)) return false;
+    if (/커플|4인\s*가족|성인\s*2명\s*[·,＋+]?\s*(?:아동|아이)\s*2명/.test(text)) return false;
   }
-  if (people.length === 1 && people[0] === "부모님이랑" && /커플\s*(?:전용|여행|숙소)|4인\s*가족/.test(text)) return false;
+  if (people.length === 1 && people[0] === "부모님이랑" && /커플|4인\s*가족/.test(text)) return false;
   return true;
 }
 
