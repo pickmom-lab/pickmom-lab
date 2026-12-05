@@ -12,14 +12,18 @@ function PhotoLink({ photo }: { photo: TripPhoto }) {
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [photo.file]);
-  return <a href={url || undefined} download={photo.file.name} className="break-all underline">{photo.file.name}</a>;
+  return <a href={url || undefined} download={photo.file.name} className="inline-flex items-center gap-2 break-all underline">
+    {url && photo.file.type !== "image/svg+xml" && <img src={url} alt="" className="h-14 w-20 rounded-md bg-[#F5F1F6] object-cover" />}
+    {photo.file.name}
+  </a>;
 }
 
-export default function TripLibrary({ onChooseDestination }: {
-  onChooseDestination: (destination: TripDestination) => void;
+export default function TripLibrary({ fixedDestination, onChooseDestination }: {
+  fixedDestination?: TripDestination;
+  onChooseDestination?: (destination: TripDestination) => void;
 }) {
   const [destinations, setDestinations] = useState([nhaTrang]);
-  const [selected, setSelected] = useState(nhaTrang);
+  const [selected, setSelected] = useState(fixedDestination ?? nhaTrang);
   const [country, setCountry] = useState(nhaTrang.country);
   const [region, setRegion] = useState("");
   const [photos, setPhotos] = useState<TripPhoto[]>([]);
@@ -30,8 +34,9 @@ export default function TripLibrary({ onChooseDestination }: {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (fixedDestination) return;
     listDestinations().then(setDestinations).catch(() => setFeedback("여행지 목록을 불러올 수 없어요."));
-  }, []);
+  }, [fixedDestination]);
 
   useEffect(() => {
     let current = true;
@@ -112,10 +117,10 @@ export default function TripLibrary({ onChooseDestination }: {
 
   const countries = Array.from(new Set(destinations.map(item => item.country))).sort((a, b) => a.localeCompare(b, "ko"));
   const visiblePhotos = photos.filter(item => item.destinationId === selected.id);
-  return <details className="mx-auto mb-5 max-w-5xl rounded-2xl border bg-white p-4" open>
-    <summary className="cursor-pointer font-semibold">PICKMOM TRIP STUDIO · 여행지와 사진</summary>
-    <div className="mt-4 grid gap-4 md:grid-cols-2">
-      <div className="space-y-3">
+  return <details className="rounded-2xl border bg-white p-5" open>
+    <summary className="cursor-pointer font-semibold">{fixedDestination ? "사진 보관함" : "여행지와 사진"}</summary>
+    <div className={fixedDestination ? "mt-4" : "mt-4 grid gap-4 md:grid-cols-2"}>
+      {!fixedDestination && <div className="space-y-3">
         <label className="block text-sm">여행지
           <select className={`${inputClass} mt-1 w-full`} value={selected.id} disabled={busy} onChange={event => {
             const destination = destinations.find(item => item.id === event.target.value);
@@ -126,7 +131,7 @@ export default function TripLibrary({ onChooseDestination }: {
             </optgroup>)}
           </select>
         </label>
-        <button type="button" className={inputClass} onClick={() => onChooseDestination(selected)}>이 여행지로 시리즈 기획</button>
+        {onChooseDestination && <button type="button" className={inputClass} onClick={() => onChooseDestination(selected)}>이 여행지로 시리즈 기획</button>}
         <form className="space-y-2" onSubmit={event => { event.preventDefault(); void addDestination(); }}>
           <label className="block text-sm">국가
             <input className={`${inputClass} mt-1 w-full`} list="trip-country-options" required value={country} onChange={event => setCountry(event.target.value)} />
@@ -137,7 +142,7 @@ export default function TripLibrary({ onChooseDestination }: {
           </label>
           <button className={inputClass} disabled={busy || !country.trim() || !region.trim()}>여행지 추가</button>
         </form>
-      </div>
+      </div>}
       <div className="space-y-2">
         <h3 className="font-semibold">{selected.country} / {selected.region} 사진</h3>
         <p className="text-xs leading-5">직접 촬영한 원본을 올려 주세요. 선택한 여행지에 저장되며 사진 내용 분류와 글 매칭은 직접 합니다. 사진은 이 브라우저에 저장됩니다.</p>

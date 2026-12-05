@@ -56,8 +56,8 @@ export function TemplateSettings({ storageScope: scope, initiallyOpen = false }:
     <summary className="cursor-pointer text-sm font-semibold text-[#493A54]">글 유형별 네이버 작성 템플릿</summary>
     <select aria-label="글 유형" className="rounded-lg border p-2 text-sm" value={group} onChange={(event) => {
       const next = event.target.value as TopicGroup; setGroup(next); setDraft(readTemplate(next, scope)); setStatus("");
-    }}><option value="reservation">예약형</option><option value="comparison">비교형</option><option value="information">정보형</option></select>
-    <p className="text-xs text-[#665869]">예약형 1,800~2,400자와 사진 12장은 비교 실험을 위한 초기 기준이에요.</p>
+    }}><option value="reservation">예약유도형</option><option value="comparison">비교형</option><option value="information">정보형</option></select>
+    <p className="text-xs text-[#665869]">예약유도형 1,800~2,400자와 사진 12장은 비교 실험을 위한 초기 기준이에요.</p>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {([["min", "최소 글자 수"], ["max", "최대 글자 수"], ["photos", "목표 사진 수"], ["size", "글자 크기"], ["spacing", "문단 여백"]] as const).map(([field, label]) =>
         <label className="text-xs" key={field}>{label}<input type="number" className="mt-1 w-full rounded border p-2 text-sm" value={draft[field]} onChange={(event) => update({ [field]: Number(event.target.value) })} /></label>)}

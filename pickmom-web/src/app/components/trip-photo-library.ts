@@ -1,4 +1,4 @@
-export type TripDestination = { id: string; country: string; region: string };
+export type TripDestination = { id: string; country: string; region: string; scope?: "country"; parentId?: string; itinerary?: string[] };
 export type PhotoSource = "직접 촬영" | "공식 자료";
 export type TripPhoto = {
   id: string;
@@ -10,6 +10,7 @@ export type TripPhoto = {
 };
 
 export const nhaTrang: TripDestination = { id: "vn-nha-trang", country: "베트남", region: "나트랑" };
+type DestinationRecord = TripDestination | { id: string; deleted: true };
 
 function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -43,18 +44,62 @@ async function transact<T>(
 }
 
 export async function listDestinations(): Promise<TripDestination[]> {
-  const saved = await transact<TripDestination[]>("destinations", "readonly", store => store.getAll());
-  return [nhaTrang, ...saved];
+  const records = await transact<DestinationRecord[]>("destinations", "readonly", store => store.getAll());
+  const saved = records.filter((item): item is TripDestination => !("deleted" in item));
+  const barcelona = saved.find(item => item.country === "스페인" && item.region === "바르셀로나");
+  const mallorca = barcelona && saved.find(item => item.country === "스페인" && item.region === "마요르카" && item.parentId === barcelona.id);
+  if (barcelona && mallorca) {
+    const groupId = destinationId("스페인", "스페인", "country");
+    if (!saved.some(item => item.id === groupId)) saved.push({ id: groupId, country: "스페인", region: "스페인", scope: "country", itinerary: ["바르셀로나", "마요르카"] });
+    saved[saved.indexOf(mallorca)] = { ...mallorca, parentId: groupId };
+  }
+  return records.some(item => item.id === nhaTrang.id) ? saved : [nhaTrang, ...saved];
 }
 
-export function destinationId(country: string, region: string) {
+export function destinationId(country: string, region: string, scope?: TripDestination["scope"]) {
   const names = [country, region].map(name => name.trim().normalize("NFC").toLocaleLowerCase("ko"));
+  if (scope === "country") return "country:" + names[0];
   return names[0] === "베트남" && names[1] === "나트랑" ? nhaTrang.id : JSON.stringify(names);
 }
 
-export function saveDestination(country: string, region: string) {
-  return transact("destinations", "readwrite", store =>
-    store.add({ id: destinationId(country, region), country: country.trim(), region: region.trim() }));
+export function saveDestination(country: string, region: string, scope?: TripDestination["scope"]) {
+  return saveDestinations([{ id: destinationId(country, region, scope), country: country.trim(), region: region.trim(), scope }]);
+}
+
+export function saveDestinations(items: readonly [TripDestination, ...TripDestination[]]) {
+  return transact("destinations", "readwrite", store => {
+    const [first, ...rest] = items;
+    const request = store.put(first);
+    rest.forEach(item => store.put(item));
+    return request;
+  });
+}
+
+export async function deleteDestination(id: string) {
+  const db = await openLibrary();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(["destinations", "photos"], "readwrite");
+      const destinations = transaction.objectStore("destinations");
+      if (id === nhaTrang.id) {
+        // Keep the built-in project from being seeded again on refresh.
+        destinations.put({ id, deleted: true } satisfies DestinationRecord);
+      } else {
+        destinations.delete(id);
+      }
+      const photos = transaction.objectStore("photos");
+      const cursor = photos.index("destinationId").openKeyCursor(IDBKeyRange.only(id));
+      cursor.onsuccess = () => {
+        if (!cursor.result) return;
+        photos.delete(cursor.result.primaryKey);
+        cursor.result.continue();
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export function listTripPhotos(destination: string) {
