@@ -9,7 +9,7 @@ export function parseTop500(text: string): RankRow[] {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   for (let i=0; i<lines.length; i++) {
     const line = lines[i];
-    const row = line.match(/^(\d{1,3})(?:위|[.)])?\s*(?:[,\t]|\s+)\s*(.+)$/);
+    const row = line.match(/^"?(\d{1,3})(?:위|[.)])?"?\s*(?:[,\t]|\s+)\s*(.+)$/);
     if (row) {
       rows.push({ rank:Number(row[1]), keyword:row[2].replace(/^"|"$/g,"").trim() });
     } else if (/^\d{1,3}(?:위)?$/.test(line) && lines[i+1] && !/^\d{1,3}(?:위)?$/.test(lines[i+1])) {
@@ -30,7 +30,7 @@ type Market = { country: string; aliases: string[]; regions: Record<string,strin
 // Conservative, versioned dictionary. Ambiguous or multi-market rows remain unassigned.
 export const MARKET_DICTIONARY_VERSION = 1;
 const markets: Market[] = [
-  {country:"일본",aliases:["일본","japan"],regions:{"대마도":["대마도","쓰시마"],"후쿠오카":["후쿠오카","하카타","유후인","벳푸","다자이후"],"오사카":["오사카","간사이","난바","라피트","하루카","유니버설스튜디오재팬","usj"],"도쿄":["도쿄","나리타","하네다","도쿄디즈니","후지산"],"삿포로":["삿포로","홋카이도","북해도"],"오키나와":["오키나와","나하"],"교토":["교토"],"나고야":["나고야"],"나가사키":["나가사키"],"구마모토":["구마모토"],"가고시마":["가고시마"],"미야자키":["미야자키"],"시즈오카":["시즈오카"]}},
+  {country:"일본",aliases:["일본","japan"],regions:{"대마도":["대마도","쓰시마"],"후쿠오카":["후쿠오카","하카타","다자이후"],"유후인":["유후인"],"벳푸":["벳푸"],"오사카":["오사카","간사이","난바","라피트","하루카","유니버설스튜디오재팬","usj"],"도쿄":["도쿄","나리타","하네다","도쿄디즈니","후지산"],"삿포로":["삿포로","홋카이도","북해도"],"오키나와":["오키나와","나하"],"교토":["교토"],"나고야":["나고야"],"나가사키":["나가사키"],"구마모토":["구마모토"],"가고시마":["가고시마"],"미야자키":["미야자키"],"시즈오카":["시즈오카"]}},
   {country:"베트남",aliases:["베트남","vietnam"],regions:{"나트랑":["나트랑","냐짱","깜란","캄란"],"푸꾸옥":["푸꾸옥","푸꿕","phuquoc"],"다낭":["다낭","호이안","바나힐"],"하노이":["하노이","하롱베이","닌빈","사파"],"호찌민":["호치민","호찌민"],"달랏":["달랏"]}},
   {country:"필리핀",aliases:["필리핀"],regions:{"세부":["세부","막탄","오슬롭","모알보알"],"보홀":["보홀","팡라오"],"보라카이":["보라카이"],"마닐라":["마닐라"],"클락":["클락"]}},
   {country:"말레이시아",aliases:["말레이시아"],regions:{"코타키나발루":["코타키나발루","코타키나바루"],"쿠알라룸푸르":["쿠알라룸푸르"],"조호르바루":["조호르바루"],"랑카위":["랑카위"],"페낭":["페낭"]}},
@@ -39,7 +39,7 @@ const markets: Market[] = [
   {country:"홍콩",aliases:["홍콩"],regions:{}},{country:"마카오",aliases:["마카오"],regions:{}},
   {country:"싱가포르",aliases:["싱가포르"],regions:{}},{country:"괌",aliases:["괌"],regions:{}},{country:"사이판",aliases:["사이판"],regions:{}},
   {country:"인도네시아",aliases:["인도네시아"],regions:{"발리":["발리","우붓","누사두아"],"자카르타":["자카르타"]}},
-  {country:"중국",aliases:["중국"],regions:{"상하이":["상하이","상해","상하이디즈니"],"베이징":["베이징","북경"],"칭다오":["칭다오","청도"],"장가계":["장가계"],"청두":["청두","성도"],"하이난":["하이난","싼야"],"백두산":["백두산"],"구채구":["구채구"]}},
+  {country:"중국",aliases:["중국"],regions:{"상하이":["상하이","상해여행","상해디즈니"],"베이징":["베이징","북경"],"칭다오":["칭다오","청도여행"],"장가계":["장가계"],"청두":["청두","성도여행"],"하이난":["하이난","싼야"],"백두산":["백두산"],"구채구":["구채구"]}},
   {country:"호주",aliases:["호주","오스트레일리아"],regions:{"시드니":["시드니"],"멜버른":["멜버른"],"골드코스트":["골드코스트"],"브리즈번":["브리즈번"],"퍼스":["퍼스"]}},
   {country:"뉴질랜드",aliases:["뉴질랜드"],regions:{"오클랜드":["오클랜드"],"퀸스타운":["퀸스타운"]}},
   {country:"미국",aliases:["미국"],regions:{"하와이":["하와이","와이키키","호놀룰루","힐로"],"뉴욕":["뉴욕"],"로스앤젤레스":["로스앤젤레스","엘에이"],"샌프란시스코":["샌프란시스코"],"라스베이거스":["라스베이거스","라스베가스"]}},
@@ -64,7 +64,7 @@ const markets: Market[] = [
 ];
 
 export function classifyTravelKeyword(keyword: string) {
-  const key = normalized(keyword);
+  const key = normalized(keyword).replace(/세부(?:사항|내역|정보|일정표)/g, "");
   // Generic ticket/brand terms and multi-country routes are not assigned by guessing.
   const hits = markets.flatMap(market => {
     const regions = Object.entries(market.regions).filter(([,aliases])=>aliases.some(alias=>key.includes(normalized(alias)))).map(([region])=>region);
