@@ -128,6 +128,7 @@ function refreshFocusedTopics(seriesId: string, trip: Trip, previous: Topic[], r
       return refersToSelectedHotel(trip, topic.title + " " + (topic.keyword ?? ""));
     }
     return (topic.kind === "예약형" && topic.evidence?.length) ||
+      (!trip.hotel.trim() && Boolean(topic.search && topic.evidence?.some(source => validTravelUrl(source.url)))) ||
       matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword ?? "") ||
       matchesTripExperience(trip, topic.title, topic.keyword ?? "");
   });
@@ -422,11 +423,13 @@ export default function IndependentTravelSeries() {
       }
       const signals = observed.length ? observed : (target.signals ?? []);
       const webTopics = sources.length ? (data?.topics ?? []).flatMap((topic): Topic[] => {
-        if (!authoringKinds[topic.group] || !topicKey(topic.title) || (focused && topic.group !== "reservation" && !matchesTripExperience(trip, topic.title, topic.keyword) && !matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword)) || (trip.hotel && /항공권|여행\s*준비물|여행\s*시기/.test(topic.title))) return [];
         const search = signals.find(signal => topicKey(signal.keyword) === topicKey(topic.keyword));
+        const source = topic.source && validTravelUrl(topic.source.url) ? topic.source : undefined;
+        const supportedDiscovery = !trip.hotel.trim() && Boolean(search && source);
+        if (!authoringKinds[topic.group] || !topicKey(topic.title) || (focused && topic.group !== "reservation" && !supportedDiscovery && !matchesTripExperience(trip, topic.title, topic.keyword) && !matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword)) || (trip.hotel && /항공권|여행\s*준비물|여행\s*시기/.test(topic.title))) return [];
         return [{
           id: "evidence-web-" + topicKey(topic.keyword).slice(0, 100), title: topic.title, keyword: search?.keyword ?? topic.keyword,
-          search, kind: authoringKinds[topic.group], status: "예정", note: topic.intent, evidence: topic.source ? [topic.source] : undefined,
+          search, kind: authoringKinds[topic.group], status: "예정", note: topic.intent, evidence: source ? [source] : undefined,
           stage: travelStages[inferPreparationStage(topic.title, topic.keyword) ?? (topic.group === "reservation" ? 3 : 6)],
         }];
       }) : [];
