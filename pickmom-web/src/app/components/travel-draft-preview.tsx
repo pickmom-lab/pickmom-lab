@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, Fragment } from "react";
+import { correctTravelPhoto } from "./travel-photo-correction";
 import type { WritingTemplate } from "./travel-template";
 import { validTravelUrl, type TravelEvidence } from "./travel-writing";
 
@@ -11,6 +12,21 @@ export default function TravelDraftPreview({ title, draft, photos, template, evi
 }) {
   const [transfer, setTransfer] = useState(false);
   const [status, setStatus] = useState("");
+  const [correcting, setCorrecting] = useState(false);
+  const [corrected, setCorrected] = useState<Record<string,{original:string;src:string}>>({});
+  const photoSrc=(photo:Photo)=>corrected[photo.id]?.original===photo.src?corrected[photo.id].src:photo.src;
+  async function correctPhotos(){
+    if(correcting)return;
+    setCorrecting(true);
+    const next:Record<string,{original:string;src:string}>={};let failed=0;
+    try {
+      for(const photo of photos.slice(0,15)){
+        try{next[photo.id]={original:photo.src,src:await correctTravelPhoto(photo.src)};}catch{failed++;}
+      }
+      setCorrected(next);
+      setStatus(`기본 보정 ${Object.keys(next).length}장 · 실패 ${failed}장${photos.length>15?" · 처음 15장만 적용":""}. 원본은 유지합니다.`);
+    } finally {setCorrecting(false);}
+  }
   const body = draft.replace(/\[사진\s*\d+\]/g, "").trim();
   const count = Array.from(body).length;
   const sources = [evidence.officialUrl, evidence.otaUrl].filter(validTravelUrl);
@@ -19,7 +35,7 @@ export default function TravelDraftPreview({ title, draft, photos, template, evi
   const renderPhoto = (photo: Photo, index: number) => <figure key={photo.id} style={{ marginBottom: template.spacing }}>
     {/* Existing photo inputs are local data URLs. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src={photo.src} alt={photo.caption || `첨부 사진 ${index + 1}`} className="h-auto w-full rounded-lg" />
+    <img src={photoSrc(photo)} alt={photo.caption || `첨부 사진 ${index + 1}`} className="h-auto w-full rounded-lg" />
     {photo.caption && <figcaption className="mt-1 text-xs text-[#665869]">{photo.caption}</figcaption>}
   </figure>;
   async function copy(text: string) {
@@ -42,6 +58,8 @@ export default function TravelDraftPreview({ title, draft, photos, template, evi
       {validTravelUrl(evidence.affiliateUrl) && (!draft.includes(template.disclosure) || !draft.includes(evidence.affiliateUrl)) &&
         <li>제휴 고지 문구와 제휴 링크를 본문에서 확인해 주세요.</li>}
     </ul>
+    {photos.length>0&&<div className="flex flex-wrap items-center gap-2 text-xs"><button type="button" disabled={correcting} onClick={()=>void correctPhotos()} className="rounded-lg border bg-white px-3 py-2 disabled:opacity-50">{correcting?"사진별 밝기·색상 분석 중…":"사진 기본 자동 보정"}</button><button type="button" disabled={correcting||!Object.keys(corrected).length} onClick={()=>{setCorrected({});setStatus("원본 보기로 전환했어요.");}} className="rounded-lg border bg-white px-3 py-2 disabled:opacity-50">원본으로 보기</button><span>사진별 분석 · 최대 1600px · 기기에서만 처리</span></div>}
+    {status&&!transfer&&<p role="status" className="text-xs">{status}</p>}
     <article className="mx-auto max-w-[390px] break-words rounded-xl bg-white p-4 leading-relaxed shadow-sm"
       style={{ fontFamily: template.font + ", sans-serif", fontSize: template.size, textAlign: template.align }}>
       <h5 className="mb-4 text-lg font-bold">{title || "제목 입력 전"}</h5>
@@ -76,7 +94,7 @@ export default function TravelDraftPreview({ title, draft, photos, template, evi
       <label className="block">복사용 제목<input readOnly className="w-full rounded border p-2" value={title} onFocus={(event) => event.currentTarget.select()} /></label>
       <label className="block">복사용 본문<textarea readOnly className="w-full rounded border p-2" rows={6} value={draft} onFocus={(event) => event.currentTarget.select()} /></label>
       {photos.length > 0 && <ol className="list-decimal space-y-1 pl-5">{photos.map((photo, index) =>
-        <li key={photo.id}><a href={photo.src} download={`pickmom-photo-${index + 1}.jpg`} className="underline">사진 {index + 1} 저장</a>{photo.caption && " · " + photo.caption}</li>)}</ol>}
+        <li key={photo.id}><a href={photoSrc(photo)} download={`pickmom-photo-${index + 1}.jpg`} className="underline">사진 {index + 1} 저장</a>{photo.caption && " · " + photo.caption}</li>)}</ol>}
     </div>}
   </section>;
 }
