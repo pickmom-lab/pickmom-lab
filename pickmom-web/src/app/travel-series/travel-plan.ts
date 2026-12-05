@@ -1,3 +1,5 @@
+import type { TravelTrendSeed } from "./travel-trend-seed";
+
 export const kinds = ["예약형", "정보형", "비교형"] as const;
 export type Kind = typeof kinds[number];
 export const travelKindLabel = (kind: Kind) => kind === "예약형" ? "예약유도형" : kind;
@@ -31,6 +33,7 @@ export type Trip = {
   travelers: Companion[];
   hotel: string;
   details: string;
+  trend?: TravelTrendSeed;
 };
 
 export function buildPartyRoomTopics(trip: Trip) {
