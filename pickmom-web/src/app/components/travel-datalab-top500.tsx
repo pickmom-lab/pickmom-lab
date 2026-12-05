@@ -18,13 +18,17 @@ export default function TravelDatalabTop500({ onSelect, registered = [] }: { onS
     try {
       const latest=localStorage.getItem(LATEST_RANK_CACHE_KEY);
       const legacy=localStorage.getItem(LEGACY_RANK_CACHE_KEY);
-      const candidates=[...(latest?[JSON.parse(latest)]:[]),...(legacy?JSON.parse(legacy):[])];
+      const parse=(value:string|null):unknown=>{try{return value?JSON.parse(value):undefined;}catch{return undefined;}};
+      const previous=parse(legacy);
+      const candidates=[parse(latest),...(Array.isArray(previous)?previous:[previous])];
       const cache=readLatestRankCache(candidates,current);
       if(cache){
         setSelected(cache);
-        // Save first. Only then remove the superseded history.
-        localStorage.setItem(LATEST_RANK_CACHE_KEY,JSON.stringify(cache));
-        if(legacy)localStorage.removeItem(LEGACY_RANK_CACHE_KEY);
+        // Save first. Only then remove the superseded history; do not rewrite on each page visit.
+        if(legacy || !latest){
+          localStorage.setItem(LATEST_RANK_CACHE_KEY,JSON.stringify(cache));
+          if(legacy)localStorage.removeItem(LEGACY_RANK_CACHE_KEY);
+        }
       }
     } catch {setMessage("저장된 추천을 불러오거나 정리하지 못했어요. 새 원본을 등록할 수 있습니다.");}
     setReady(true);
