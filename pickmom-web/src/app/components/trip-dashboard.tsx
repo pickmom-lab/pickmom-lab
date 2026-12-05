@@ -6,7 +6,7 @@ import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDesti
 import TripLibrary from "./trip-library";
 import { TemplateSettings } from "./travel-template";
 import { companions, kinds, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
-import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
+import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 
 type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; queueBatch?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
@@ -255,7 +255,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
       let resolvedCountry = linkedRoute?.country || country.trim();
       const lookup = linkedRoute?.parent ?? region.trim();
       const wholeCountry = countryForWholeProject(lookup);
-      const scope = parentDraft?.scope ?? (wholeCountry && (!resolvedCountry || wholeCountry === resolvedCountry) ? "country" : undefined);
+      const scope = parentDraft?.scope ?? (parsedRoute?.itinerary && !parentDraft ? "country" : wholeCountry && (!resolvedCountry || wholeCountry === resolvedCountry) ? "country" : undefined);
       const regionName = scope && wholeCountry ? wholeCountry : lookup;
       if (scope && wholeCountry) resolvedCountry = wholeCountry;
       if (!resolvedCountry) {
@@ -275,9 +275,20 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           }
         }
       }
-      const id = destinationId(resolvedCountry, regionName, scope);
+      if (linkedRoute?.places.some(place => {
+        const known = knownCountriesForRegion(place);
+        const namedCountry = countryForWholeProject(place);
+        return (namedCountry && namedCountry !== resolvedCountry) || (known.length === 1 && known[0] !== resolvedCountry);
+      })) {
+        setError("서로 다른 국가의 지역이 포함돼 있어요. 여행지를 국가별로 추가해 주세요.");
+        return;
+      }
+      const standaloneItinerary = !parentDraft ? parsedRoute?.itinerary : undefined;
+      const groupName = standaloneItinerary ? resolvedCountry : regionName;
+      const id = destinationId(resolvedCountry, groupName, scope);
       if (linkedRoute) {
-        const parent = parentDraft ?? destinations.find(item => item.id === id) ?? { id, country: resolvedCountry, region: regionName, scope };
+        const currentParent = parentDraft ?? destinations.find(item => item.id === id) ?? { id, country: resolvedCountry, region: groupName, scope };
+        const parent = standaloneItinerary ? { ...currentParent, itinerary: standaloneItinerary } : currentParent;
         const ancestorIds = new Set([parent.id]);
         let ancestorId = parent.parentId;
         while (ancestorId && !ancestorIds.has(ancestorId)) {
@@ -309,12 +320,13 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         for (const area of areas) {
           if (topicsFor(area).length) continue;
           const areaHotel = areas.length > 1 ? areaHotels[area.region] ?? "" : hotel;
-          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: details.trim(), season: travelMonth, routeOrigin: parent.scope === "country" ? undefined : parent.region })) {
+          const areaNotes = notesForTripStop(details, area.region, areas.map(item => item.region));
+          if (!onCreatePlan(area, { region: area.region, travelers: [traveler], hotel: areaHotel.trim(), details: areaNotes, season: travelMonth })) {
             setError("하위 여행지는 저장했지만 일부 글감을 저장하지 못했어요. 다시 시도해 주세요.");
             return;
           }
         }
-        if (!topicsFor(parent).length && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: parent.scope === "country" ? "" : details.trim(), season: travelMonth }, true)) {
+        if ((parent.itinerary?.length || !topicsFor(parent).length) && !onCreatePlan(parent, { region: parent.region, travelers: [traveler], hotel: "", details: parent.scope === "country" ? "" : details.trim(), season: travelMonth, itinerary: parent.itinerary }, true)) {
           setError("하위 지역 글감은 저장했지만 상위 여행지의 전체 글감을 저장하지 못했어요.");
           return;
         }
@@ -427,7 +439,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
       </div>
       {created && <section aria-label="여행지 생성 완료" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-200 bg-sky-50 p-5">
         <div role="status">
-          <p className="font-semibold text-blue-950">{createdAreas.length ? `${created.region} 아래에 ${createdAreas.map(area => area.region).join(", ")}를 연결했어요` : `${createdName} 여행지를 만들었어요`}</p>
+          <p className="font-semibold text-blue-950">{createdAreas.length ? `${created.region} 여행에 ${createdAreas.map(area => area.region).join(", ")} 일정을 저장했어요` : `${createdName} 여행지를 만들었어요`}</p>
           {createdAreas.length ? <p className="mt-1 text-sm text-slate-700">{createdAreas.map(area => `${area.region} 글감 ${topicsFor(area).length}편`).join(" · ")}</p> : <>
             <p className="mt-1 text-sm text-slate-700">글감 후보 {topicsFor(created).length}편이 준비됐어요.</p>
             {researchFor(created).message && <p className="mt-1 text-xs text-slate-600">{researchFor(created).message}</p>}
@@ -457,9 +469,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
               </select>
             </label> : <div className="self-end text-sm text-slate-600"><button type="button" className="text-blue-800 underline" onClick={() => setCountryOpen(true)}>국가 직접 선택</button></div>}
           </div>
-          <p className="text-xs text-slate-600">{parentDraft ? "여러 지역은 쉼표로 나눠 적을 수 있어요." : "나라만 적으면 국가 전체 프로젝트가 열려요. 지역을 연결하려면 상위 여행지부터 쉼표로 나눠 적어 주세요."}</p>
+          <p className="text-xs text-slate-600">{parentDraft ? "여러 지역은 쉼표로 나눠 적을 수 있어요." : "나라만 적으면 국가 전체를 열어요. 여러 지역을 쉼표로 나눠 쓰면 입력 순서대로 여행 코스를 만들어요."}</p>
           {linkedRoute && linkedRoute.places.length > 0 && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-blue-950" role="status">
-            {linkedRoute.parent} 아래에 {linkedRoute.places.join(", ")}를 연결해요.
+            {!parentDraft && parsedRoute?.itinerary ? `${parsedRoute.country ? parsedRoute.country + " 여행 · " : "방문 순서 · "}${parsedRoute.itinerary.join(" → ")}` : `${linkedRoute.parent} 아래에 ${linkedRoute.places.join(", ")}를 연결해요.`}
           </p>}
           <label className="grid gap-1 text-sm">
             여행 예정 월 (선택)
@@ -525,7 +537,8 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         <button type="button" disabled={deleting} onClick={() => void remove(selected)} className="ml-auto rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50">{deleting ? "삭제 중…" : "여행지 삭제"}</button>
       </nav>
       {section === "개요" && <>
-        <Panel title="하위 여행지">
+        <Panel title={selected.itinerary?.length ? "여행 일정의 지역" : "하위 여행지"}>
+          {!!selected.itinerary?.length && <p className="mb-3 text-sm text-slate-700">{selected.itinerary.join(" → ")}</p>}
           <div className="flex flex-wrap gap-2">
             {localProjects.map(item => <button key={item.id} className={`rounded-xl border px-3 py-2 text-sm font-medium ${travelStyle(item.region).chip}`} onClick={() => open(item)}>{item.region} · 글감 {topicsFor(item).length}편</button>)}
             <button className={primary} onClick={() => {

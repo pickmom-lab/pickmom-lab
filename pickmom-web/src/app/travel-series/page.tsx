@@ -11,7 +11,7 @@ import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "./hawaii-topic-pl
 import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
 import { buildMonthDecisionTopics, buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
-import { buildFocusedTravelTopics, focusedSearchSubjects, focusedTopicMinimum, matchesTripExperience } from "./experience-topic-plan";
+import { benchmarkPlanningBrief, buildFocusedTravelTopics, buildTravelFoundation, focusedSearchSubjects, focusedTopicMinimum, matchesTripExperience } from "./experience-topic-plan";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; queueBatch?: number; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[] };
 type ResearchSource = { url: string; title: string };
 type Series = { id: string; title: string; region: string; topics: Topic[]; trip?: Trip; destinationId?: string; sources?: ResearchSource[]; signals?: SearchSignal[] };
@@ -97,6 +97,8 @@ function refreshPhuQuocTopics(seriesId: string, trip: Trip, existing: Topic[], s
   }), ...preserved];
 }
 
+const minimumReservationCount = Math.ceil(focusedTopicMinimum * 0.7);
+
 function usesFocusedTopics(trip: Trip) {
   return Boolean(trip.details.trim()) || (!isPhuQuoc(trip.region) && !buildHawaiiPlaceTopics(trip.region).length);
 }
@@ -106,13 +108,18 @@ function refreshFocusedTopics(seriesId: string, trip: Trip, previous: Topic[], r
     topic.queueBatch || localStorage.getItem("pickmom-trip-studio-performance/" + seriesId + "/" + topic.id) !== null);
   const used = new Set(protectedTopics.flatMap(topic => [topicKey(topic.title), topicKey(topic.keyword ?? topic.title), topic.id]));
   const size = trip.travelers[0] ? partyComposition[trip.travelers[0]] : undefined;
-  const namedStay = trip.hotel.trim() ? [
+  const namedStay: Topic[] = trip.hotel.trim() ? [
     ...buildPartyRoomTopics(trip),
-    ...buildEvidenceTopics(trip.hotel, trip.region, signals, size?.adults, size?.children).filter(topic => matchesTripExperience(trip, topic.title, topic.keyword ?? "")),
+    ...buildEvidenceTopics(trip.hotel, trip.region, signals, size?.adults, size?.children),
   ] : [];
   const localTopics = buildFocusedTravelTopics(trip, signals);
+  const foundation = buildTravelFoundation(trip);
   const web = [...researched, ...(reuseResearch ? previous.filter(topic => topic.id.startsWith("evidence-web-")) : [])];
-  const candidates = [...localTopics, ...web.filter(topic => matchesTripExperience(trip, topic.title, topic.keyword ?? "")), ...namedStay];
+  const approvedResearch = web.filter(topic => matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword ?? "") ||
+    matchesTripExperience(trip, topic.title, topic.keyword ?? ""));
+  const verified = [...namedStay, ...approvedResearch].filter(topic => topic.kind === "예약형" && topic.evidence?.length);
+  const otherResearch = approvedResearch.filter(topic => topic.kind !== "예약형" || topic.evidence?.length);
+  const candidates: Topic[] = [...verified, ...foundation, ...otherResearch, ...localTopics];
   const accepted: Topic[] = [];
   for (const topic of candidates) {
     const keys = [topicKey(topic.title), topicKey(topic.keyword ?? topic.title), topic.id];
@@ -120,7 +127,16 @@ function refreshFocusedTopics(seriesId: string, trip: Trip, previous: Topic[], r
     keys.forEach(key => used.add(key));
     accepted.push(topic);
   }
-  return [...protectedTopics, ...accepted];
+  const verifiedBookings = [...protectedTopics, ...accepted].filter(topic => topic.kind === "예약형" && topic.evidence?.length).length;
+  if (verifiedBookings < minimumReservationCount) return [...protectedTopics, ...accepted];
+  const protectedOther = protectedTopics.filter(topic => topic.kind !== "예약형" || !topic.evidence?.length).length;
+  let availableOther = Math.max(0, Math.floor(verifiedBookings * 3 / 7) - protectedOther);
+  return [...protectedTopics, ...accepted.filter(topic => {
+    if (topic.kind === "예약형" && topic.evidence?.length) return true;
+    if (!availableOther) return false;
+    availableOther -= 1;
+    return true;
+  })];
 }
 
 function appendResearchTopics(existing: Topic[], discovered: Topic[]) {
@@ -208,17 +224,25 @@ export default function IndependentTravelSeries() {
       const series = current.series.map(entry => {
         const destination = destinations.find(item => item.id === entry.destinationId);
         if (!entry.trip || !destination) return entry;
-        const parentRegion = destinations.find(item => item.id === destination.parentId && item.scope !== "country")?.region;
-        const trip = { ...entry.trip, routeOrigin: entry.trip.routeOrigin ?? parentRegion };
+        const parent = destinations.find(item => item.id === destination.parentId);
+        const trip = { ...entry.trip, itinerary: destination.itinerary ?? entry.trip.itinerary,
+          routeOrigin: parent?.itinerary?.length ? undefined : entry.trip.routeOrigin };
         const topics = usesFocusedTopics(trip)
           ? refreshFocusedTopics(entry.id, trip, entry.topics, [], entry.signals)
           : isPhuQuoc(destination.region)
             ? refreshPhuQuocTopics(entry.id, trip, entry.topics, entry.signals)
             : appendResearchTopics(entry.topics, buildHawaiiPlaceTopics(trip.region, entry.signals)).map(classifyLegacyFlight);
-        if (JSON.stringify(topics) === JSON.stringify(entry.topics) && trip.routeOrigin === entry.trip.routeOrigin) return entry;
+        if (JSON.stringify(topics) === JSON.stringify(entry.topics) && trip.routeOrigin === entry.trip.routeOrigin && JSON.stringify(trip.itinerary) === JSON.stringify(entry.trip.itinerary)) return entry;
         changed = true;
         return { ...entry, trip, topics };
       });
+      for (const destination of destinations.filter(item => item.itinerary?.length)) {
+        if (series.some(item => item.destinationId === destination.id)) continue;
+        const trip: Trip = { region: destination.region, itinerary: destination.itinerary, travelers: [], season: "", hotel: "", details: "" };
+        series.push({ id: crypto.randomUUID(), title: destination.region + " 공통 글감", region: destination.region,
+          destinationId: destination.id, trip, topics: buildTravelFoundation(trip) });
+        changed = true;
+      }
       if (parent && !series.some(item => item.destinationId === parent.id)) {
         const trip: Trip = { region: parent.region, travelers: [], hotel: "", details: "", season: "" };
         series.push({
@@ -275,14 +299,15 @@ export default function IndependentTravelSeries() {
 
   function createDestinationPlan(destination: TripDestination, trip: Trip, linkedGroup = Boolean(destination.parentId)) {
     if (!ready) return false;
-    const seriesId = crypto.randomUUID();
     const current = currentWorkspace.current;
+    const existing = trip.itinerary?.length ? current.series.find(entry => entry.destinationId === destination.id) : undefined;
+    const seriesId = existing?.id ?? crypto.randomUUID();
     const initialTopics = usesFocusedTopics(trip)
-      ? refreshFocusedTopics(seriesId, trip, [])
+      ? refreshFocusedTopics(seriesId, trip, existing?.topics ?? [])
       : isPhuQuoc(destination.region) ? phuQuocTopicsFor(trip) : buildHawaiiPlaceTopics(trip.region);
     const series: Series = { id: seriesId, title: destination.region + " 여행 글감", region: destination.region, destinationId: destination.id, trip, topics: initialTopics };
     if (!save({
-      ...current, series: [series, ...current.series], activeId: seriesId,
+      ...current, series: [series, ...current.series.filter(entry => entry.id !== seriesId)], activeId: seriesId,
       activityNotes: { ...current.activityNotes, [destination.id]: trip.details },
     })) return false;
     void researchDestination(destination, seriesId, trip, linkedGroup);
@@ -341,8 +366,9 @@ export default function IndependentTravelSeries() {
           "성인 3명 또는 성인 4명 이상이면 성인 정원, 실제 침대, 추가 침대, 대형 객실과 복수 객실 비교를 우선하세요. 입력 인원은 여행 일행 기준이며 숙소 정원이나 아동 나이는 공식 확인 전 단정하지 마세요.",
           trip.hotel ? "숙소 " + trip.hotel : "숙소 미정. 지역별 숙소 선택과 이동·시설 비교를 조사.",
           trip.season ? "여행 예정 월 " + trip.season + ". 해당 월의 운영 일정, 도보·차량 이동, 공휴일·행사, 예약 및 취소 조건을 공식 출처로 확인해 구체적인 글감으로 만들고, 촬영은 일몰과 우천 대안까지 확인하세요. 지역별 교통편과 렌터카 조건은 해당하는 경우에만 다루며 날짜·요금·기상은 확인 전 단정하지 마세요." : "",
-          trip.routeOrigin ? "연결된 출발 지역 " + trip.routeOrigin : "",
-          focused ? "메모에 적은 경험과 계획이 글감의 1순위입니다. 메모에 없는 골프, 키즈, 일반 현지 체험은 생성하지 마세요. 다른 의도의 글감을 합쳐 최소 12편이 되게 하고, 유용한 글감이 더 확인되면 추가하세요. 모르는 상품과 일정을 만들어 채우지 말고 글감에 필요한 입력이나 검증 항목을 명시하세요. 장소·서비스·상품명을 출처에서 확인하고, 같은 의도는 한 편만 만드세요. 아래 질문과 중복된 글감은 피하세요. " + buildFocusedTravelTopics(trip).map(topic => topic.title).join(" / ") : "",
+          trip.itinerary?.length ? "공통 여행 일정 " + trip.itinerary.join(" → ") + ". 지역 간 이동은 공통 일정에만 생성하세요." : "",
+          benchmarkPlanningBrief(trip, destination.country),
+          focused ? "기본 여행 질문과 실제 객실·요금제·패키지부터 확보하고, 추가 메모는 관련 단계에 반영하세요. 예약형 비율은 70% 이상이며 12편이면 최소 9편입니다. 실제 이름과 출처가 있는 상품만 예약형으로 분류하세요. 메모에 없는 특수 활동과 일반 현지 체험은 생성하지 마세요. 다른 의도의 글감을 합쳐 최소 12편이 되게 하고, 유용한 글감이 더 확인되면 추가하세요. 모르는 상품과 일정을 만들어 채우지 말고 글감에 필요한 입력이나 검증 항목을 명시하세요. 장소·서비스·상품명을 출처에서 확인하고, 같은 의도는 한 편만 만드세요. 아래 질문과 중복된 글감은 피하세요. " + buildFocusedTravelTopics(trip).map(topic => topic.title).join(" / ") : "",
           "관심 활동 또는 여행 메모 " + (trip.details || "미입력. 목적지 공식 관광 안내에서 여행 준비와 체험 후보를 조사."),
           "주제마다 하나의 구매 결정 질문을 해결하세요. 객실 정원·침대 질문은 한 편으로 묶고, 총액 또는 조식, 위치 또는 이동, 실제 대안 비교는 별개로 구성하세요. 숙소를 지정한 경우 항공·일반 일정·준비물 같은 범용 주제는 제외하세요.",
         ].join("\n") }),
@@ -351,7 +377,7 @@ export default function IndependentTravelSeries() {
       const observed = keywordResult.status === "fulfilled" && keywordResult.value.ok
         ? ((await keywordResult.value.json()) as { signals: SearchSignal[] }).signals : [];
       const data = webResult.status === "fulfilled" && webResult.value.ok
-        ? await webResult.value.json() as { sources: ResearchSource[]; topics: { group: keyof typeof authoringKinds; keyword: string; title: string; intent: string }[] }
+        ? await webResult.value.json() as { sources: ResearchSource[]; topics: { group: keyof typeof authoringKinds; keyword: string; title: string; intent: string; source?: ResearchSource }[] }
         : undefined;
       const sources = (data?.sources ?? []).filter(source => validTravelUrl(source.url));
       const current = currentWorkspace.current;
@@ -363,11 +389,11 @@ export default function IndependentTravelSeries() {
       }
       const signals = observed.length ? observed : (target.signals ?? []);
       const webTopics = sources.length ? (data?.topics ?? []).flatMap((topic): Topic[] => {
-        if (!authoringKinds[topic.group] || !topicKey(topic.title) || (focused && !matchesTripExperience(trip, topic.title, topic.keyword)) || (trip.hotel && /항공권|여행\s*준비물|여행\s*시기/.test(topic.title))) return [];
+        if (!authoringKinds[topic.group] || !topicKey(topic.title) || (focused && !matchesTripExperience(trip, topic.title, topic.keyword) && !matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword)) || (trip.hotel && /항공권|여행\s*준비물|여행\s*시기/.test(topic.title))) return [];
         const search = signals.find(signal => topicKey(signal.keyword) === topicKey(topic.keyword));
         return [{
           id: "evidence-web-" + topicKey(topic.keyword).slice(0, 100), title: topic.title, keyword: search?.keyword ?? topic.keyword,
-          search, kind: authoringKinds[topic.group], status: "예정", note: topic.intent,
+          search, kind: authoringKinds[topic.group], status: "예정", note: topic.intent, evidence: topic.source ? [topic.source] : undefined,
           stage: travelStages[inferPreparationStage(topic.title, topic.keyword) ?? (topic.group === "reservation" ? 3 : 6)],
         }];
       }) : [];
@@ -378,6 +404,12 @@ export default function IndependentTravelSeries() {
           : appendResearchTopics(target.topics, [...buildHawaiiPlaceTopics(trip.region, signals), ...webTopics]);
       const saved = save({ ...current, series: current.series.map(item => item.id === id ? { ...item, signals, sources: sources.length ? sources : item.sources, topics } : item) });
       const matched = topics.filter(topic => topic.search).length;
+      const verifiedBookings = topics.filter(topic => topic.kind === "예약형" && topic.evidence?.length).length;
+      const bookingTarget = Math.max(minimumReservationCount, Math.ceil(topics.length * 0.7));
+      if (saved && focused && verifiedBookings < bookingTarget) {
+        updateStatus(`확인된 예약형 ${verifiedBookings}/${bookingTarget}편 · 실제 객실과 상품을 더 조사해야 해요.`);
+        return;
+      }
       const needDetails = focused && topics.length < focusedTopicMinimum;
       if (saved && needDetails) {
         updateStatus(`현재 ${topics.length}편을 만들었어요. 12편 이상을 제안할 수 있도록 방문할 장소, 비교 중인 상품, 이동 경로 또는 실제로 고민한 조건을 여행 기록에 조금 더 적어 주세요.`);
@@ -487,7 +519,14 @@ export default function IndependentTravelSeries() {
       activityFor={item => projectActivity(workspace, item.id)}
       onSaveActivity={saveProjectActivity}
       researchFor={item => ({
-        message: researchStatus[item.id],
+        message: researchStatus[item.id] ?? (() => {
+          const series = linked(item);
+          if (!series.some(entry => entry.trip && usesFocusedTopics(entry.trip))) return undefined;
+          const topics = series.flatMap(entry => entry.topics);
+          const bookings = topics.filter(topic => topic.kind === "예약형" && topic.evidence?.length).length;
+          const target = Math.max(minimumReservationCount, Math.ceil(topics.length * 0.7));
+          return bookings < target ? `확인된 예약형 ${bookings}/${target}편 · 실제 객실과 상품 조사 대기` : undefined;
+        })(),
         sources: [...new Map(linked(item).flatMap(series => series.sources ?? []).map(source => [source.url, source])).values()],
 
       })}

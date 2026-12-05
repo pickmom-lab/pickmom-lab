@@ -1,4 +1,4 @@
-export type TripDestination = { id: string; country: string; region: string; scope?: "country"; parentId?: string };
+export type TripDestination = { id: string; country: string; region: string; scope?: "country"; parentId?: string; itinerary?: string[] };
 export type PhotoSource = "직접 촬영" | "공식 자료";
 export type TripPhoto = {
   id: string;
@@ -46,6 +46,13 @@ async function transact<T>(
 export async function listDestinations(): Promise<TripDestination[]> {
   const records = await transact<DestinationRecord[]>("destinations", "readonly", store => store.getAll());
   const saved = records.filter((item): item is TripDestination => !("deleted" in item));
+  const barcelona = saved.find(item => item.country === "스페인" && item.region === "바르셀로나");
+  const mallorca = barcelona && saved.find(item => item.country === "스페인" && item.region === "마요르카" && item.parentId === barcelona.id);
+  if (barcelona && mallorca) {
+    const groupId = destinationId("스페인", "스페인", "country");
+    if (!saved.some(item => item.id === groupId)) saved.push({ id: groupId, country: "스페인", region: "스페인", scope: "country", itinerary: ["바르셀로나", "마요르카"] });
+    saved[saved.indexOf(mallorca)] = { ...mallorca, parentId: groupId };
+  }
   return records.some(item => item.id === nhaTrang.id) ? saved : [nhaTrang, ...saved];
 }
 

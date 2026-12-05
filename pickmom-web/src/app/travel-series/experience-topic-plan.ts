@@ -1,7 +1,54 @@
+import { benchmarkTitleCounts, benchmarkTitleThemes } from "./benchmark-title-counts";
 import type { Trip } from "./travel-plan";
 import { topicKey, type SearchSignal } from "./travel-topic-evidence";
 
 export const focusedTopicMinimum = 12;
+
+export const benchmarkBlogIds = ["foxyland96", "mojji486_", "hyoyeol"] as const;
+
+export function benchmarkPlanningBrief(trip: Trip, country: string) {
+  const local = /나트랑|냐짱|깜란|nha\s*trang|cam\s*ranh/i.test(trip.region)
+    ? "나트랑·깜란 검토 제목 101편 중 hyoyeol 56편, mojji486_ 37편, foxyland96 8편. 자주 나온 실제 선택은 시내 0.5박과 깜란 리조트, 객실·조식, 판랑 단독 투어 옵션, 호핑 이용권, 밤비행기 전 이동입니다. 반복된 동일 상품은 묶으세요."
+    : "이 지역의 확인된 제목 표본이 없으면 같은 국가를 다룬 글의 질문 구성만 활용하고, 그마저 부족하면 공통 7단계를 적용하세요.";
+  const regionalCounts = benchmarkTitleCounts[trip.region];
+  const regionCovered = regionalCounts?.some(count => count >= 3);
+  const counts = regionCovered ? regionalCounts : benchmarkTitleCounts[country];
+  const themes = benchmarkTitleThemes[regionCovered ? trip.region : country]?.join(", ");
+  const ranked = benchmarkBlogIds.map((name, index) => ({ name, count: counts?.[index] ?? 0 }))
+    .filter(item => item.count > 0).sort((a, b) => b.count - a.count);
+  const coverage = ranked.length
+    ? "2026-12-05에 끝나는 3년 공개 제목 표본에서 " + (regionCovered ? trip.region : country) +
+      " 관련 제목 순서: " + ranked.map(item => item.name + " " + item.count + "편").join(", ") + "."
+    : "확보된 지역별 제목 표본 없음.";
+  return "지정 블로그 " + benchmarkBlogIds.join(", ") + "에서 최근 3년의 공개 제목을 찾아 같은 지역의 서로 다른 질문을 우선하고, 이후 같은 국가를 참고하세요. " + coverage + (themes ? " 확인한 제목의 소재: " + themes + "." : "") + " " + local;
+}
+
+export function buildTravelFoundation(trip: Trip) {
+  const region = trip.region.trim();
+  const timing = trip.season.trim() ? region + " " + trip.season.trim() : region;
+  const parking = /렌[트터]\s*카|자가운전/.test(trip.details) ? "·주차" : "";
+  const stay = trip.hotel.trim();
+  const questions: [string, string, string, string][] = [
+    ["base", "여행지 결정", region + " 어디에 묵을까, 주요 일정에서 숙소까지 실제 이동 거리", "숙박 지역과 관심 장소를 지도에서 확인하고 도보·대중교통 시간을 비교하세요."],
+    ["days", "일정과 예산", timing + " 일정 짜기, 숙소를 옮기는 날과 현지에서 쓰는 비용", "숙소 변경 시간, 관광 운영시간, 이동과 식사 비용을 날짜별로 확인하세요."],
+    ["arrival", "항공권", region + " 항공편 도착 시간, 짐 찾고 숙소까지 갈 수 있을까", "도착 터미널, 수하물 수령과 막차, 체크인 마감 시간을 확인하세요."],
+    ["room", "숙소 예약", (stay || region + " 숙소") + " 예약 전 객실 정원·침대·무료 취소" + parking, "일행을 실제 투숙 인원으로 넣고 침대, 포함 식사, 취소 마감과 필요한 경우 주차를 확인하세요."],
+    ["visits", "현지 액티비티", timing + " 일정에 넣을 명소, 휴무일과 예약이 필요한 곳", "실제 방문 후보의 입장 마감과 예약 필수 여부를 공식 안내에서 확인하세요."],
+    ["prepare", "출발 전 준비", region + " 출발 전 확인할 서류와 도착 직후 통신·결제 수단", "여행일의 공식 입국 안내와 현지 통신·결제 이용 조건을 확인하세요."],
+    ["last-day", "현지 여행", region + " 마지막 날 체크아웃 후 짐 맡기고 공항까지 가는 순서", "짐보관 가능 시간, 이동 요금, 공항 도착 여유 시간을 확인하세요."],
+  ];
+  const legs = trip.itinerary ?? [];
+  for (let index = 1; index < legs.length; index++) {
+    const from = legs[index - 1];
+    const to = legs[index];
+    questions.push(["leg-" + index, "항공권", from + "에서 " + to + " 이동, 숙소 도착까지 걸리는 시간과 수하물",
+      "예약 가능한 교통편의 출발지, 이동 시간, 짐과 탑승 마감 조건을 같은 날짜로 확인하세요."]);
+  }
+  return questions.map(([id, stage, title, note]) => ({
+    id: "foundation-" + id, stage, title, keyword: title, note, reviewFocus: note,
+    kind: "정보형" as const, status: "예정" as const, generated: true as const,
+  }));
+}
 
 const subjects = [
   { name: "웨딩 스냅", match: /웨딩|스냅|촬영/ },
@@ -30,8 +77,7 @@ export function buildFocusedTravelTopics(trip: Trip, signals: SearchSignal[] = [
   const region = trip.region.trim();
   const date = [region, trip.season.trim()].filter(Boolean).join(" ");
   const notes = trip.details;
-  const origin = trip.routeOrigin?.trim() ||
-    (/바르셀로나|barcelona/i.test(region) && /마요르카|mallorca/i.test(notes) ? region : "");
+  const origin = trip.itinerary?.length ? "" : trip.routeOrigin?.trim() || "";
   const destination = origin === region && /마요르카|mallorca/i.test(notes) ? "마요르카" : region;
   const searchByKeyword = new Map(signals.map(signal => [topicKey(signal.keyword), signal]));
   const topics: { id: string; stage: string; title: string; keyword: string; note: string; reviewFocus: string; search?: SearchSignal; kind: "정보형"; status: "예정"; generated: true }[] = [];

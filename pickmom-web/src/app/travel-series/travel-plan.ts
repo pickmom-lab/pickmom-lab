@@ -26,6 +26,7 @@ export type Trip = {
   region: string;
   season: string;
   routeOrigin?: string;
+  itinerary?: string[];
   travelers: Companion[];
   hotel: string;
   details: string;

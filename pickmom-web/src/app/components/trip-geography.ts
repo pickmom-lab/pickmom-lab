@@ -11,7 +11,7 @@ const commonRegions: Record<string, string[]> = {
   AU: ["시드니", "멜버른", "골드코스트", "브리즈번", "퍼스"],
   US: ["하와이", "호놀룰루", "뉴욕", "로스앤젤레스", "샌프란시스코", "라스베이거스"],
   FR: ["파리", "니스", "리옹", "마르세유"], GB: ["런던", "에든버러", "맨체스터"],
-  IT: ["로마", "피렌체", "베네치아", "밀라노", "나폴리"], ES: ["바르셀로나", "마드리드", "세비야"],
+  IT: ["로마", "피렌체", "베네치아", "밀라노", "나폴리"], ES: ["바르셀로나", "마요르카", "팔마", "마드리드", "세비야"],
   PT: ["리스본", "포르투"], CH: ["취리히", "인터라켄", "루체른", "제네바"], AT: ["빈", "비엔나", "잘츠부르크"],
   DE: ["베를린", "뮌헨", "프랑크푸르트"], CZ: ["프라하"], HU: ["부다페스트"], NL: ["암스테르담"],
   GR: ["아테네", "산토리니"], HR: ["두브로브니크", "자그레브"], BE: ["브뤼셀", "브뤼허"],
@@ -47,11 +47,23 @@ export function splitTripRegions(value: string) {
     .map(place => [normalize(place), place] as const)).values()];
 }
 
-export function parseTripRoute(value: string): { country?: string; parent: string; places: string[] } | undefined {
+export type TripRoute = { country?: string; parent: string; places: string[]; itinerary?: string[] };
+
+export function parseTripRoute(value: string): TripRoute | undefined {
   const hawaii = recognizeHawaiiRoute(value);
   if (hawaii) return hawaii;
-  const [parent, ...places] = splitTripRegions(value);
-  if (parent && places.length) return { parent, places };
+  const split = splitTripRegions(value);
+  const words = value.trim().split(/\s+/);
+  const names = split.length > 1 ? split : words.length > 1 && words.every(word =>
+    countryForWholeProject(word) || knownCountriesForRegion(word).length === 1,
+  ) ? [...new Set(words)] : [];
+  if (names.length < 2) return;
+  const [first, ...rest] = names;
+  const wholeCountry = countryForWholeProject(first);
+  const places = wholeCountry ? rest : names;
+  const known = new Set(places.map(place => knownCountriesForRegion(place)).filter(countries => countries.length === 1).flat());
+  const country = wholeCountry ?? (known.size === 1 ? [...known][0] : undefined);
+  return { country, parent: country ?? first, places, itinerary: places };
 }
 const englishRegionNames = new Intl.DisplayNames("en", { type: "region" });
 const countryNames = new Map(codes.split(" ").flatMap(code =>
@@ -59,6 +71,15 @@ const countryNames = new Map(codes.split(" ").flatMap(code =>
 countryNames.set("한국", "대한민국");
 countryNames.set("체코공화국", "체코");
 countryNames.set("터키", "튀르키예");
+
+export function notesForTripStop(details: string, place: string, stops: string[]) {
+  const byStop = details.split(/[\n,，;]+/).map(part => part.trim()).filter(Boolean);
+  const mentioned = stops.filter(stop => byStop.some(part => normalize(part).includes(normalize(stop))));
+  if (mentioned.length === 1 && mentioned[0] !== place) return "";
+  if (mentioned.length < 2) return details.trim();
+  return byStop.filter(part => !stops.some(stop => normalize(part).includes(normalize(stop))) ||
+    normalize(part).includes(normalize(place))).join("\n");
+}
 
 export function countryForWholeProject(value: string) {
   return countryNames.get(normalize(value));

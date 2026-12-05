@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { destinationId, nhaTrang } from "../src/app/components/trip-photo-library.ts";
 import { nhaTrangTopics, travelStages } from "../src/app/components/nha-trang-plan.ts";
-import { countryForWholeProject, countryOptions, knownCountriesForRegion, parseTripRoute, suggestedRegions } from "../src/app/components/trip-geography.ts";
+import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, suggestedRegions } from "../src/app/components/trip-geography.ts";
 import { buildPartyRoomTopics, buildTravelDecisionTopics, partyComposition } from "../src/app/travel-series/travel-plan.ts";
 import { buildEvidenceTopics, inferPreparationStage, topicIntent } from "../src/app/travel-series/travel-topic-evidence.ts";
 import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "../src/app/travel-series/hawaii-topic-plan.ts";
@@ -72,8 +72,13 @@ test("recognized Hawaii destinations form separate regional projects", () => {
   assert.equal(parseTripRoute("하와이"), undefined);
 });
 
-test("explicit regional links also accept places the studio has never indexed", () => {
-  assert.deepEqual(parseTripRoute("오슬로, 그뤼네를뢰카, 비그되"), { parent: "오슬로", places: ["그뤼네를뢰카", "비그되"] });
+test("separate itinerary stops are not interpreted as geographic children of the first stop", () => {
+  assert.deepEqual(parseTripRoute("오슬로, 그뤼네를뢰카, 비그되"), { parent: "노르웨이", country: "노르웨이", places: ["오슬로", "그뤼네를뢰카", "비그되"], itinerary: ["오슬로", "그뤼네를뢰카", "비그되"] });
+  const spain = { country: "스페인", parent: "스페인", places: ["바르셀로나", "마요르카"], itinerary: ["바르셀로나", "마요르카"] };
+  assert.deepEqual(parseTripRoute("바르셀로나, 마요르카"), spain);
+  assert.deepEqual(parseTripRoute("바르셀로나 마요르카"), spain);
+  assert.equal(notesForTripStop("마요르카에서 웨딩 스냅", "바르셀로나", spain.places), "");
+  assert.equal(notesForTripStop("마요르카에서 웨딩 스냅", "마요르카", spain.places), "마요르카에서 웨딩 스냅");
   assert.equal(parseTripRoute("로스 앤젤레스"), undefined);
 });
 
