@@ -4,7 +4,7 @@ import { koreaDate } from "../travel-series/datalab-top500";
 import { makeTravelTrendSeed, TRIPDAMOA_URL, type TravelTrendSeed } from "../travel-series/travel-trend-seed";
 import { parsePastedTravelCities, isRegisteredTravelCity, type PastedTravelCity } from "../travel-series/travel-trend-paste";
 
-export default function TravelTripdamoaReference({registered,onSelect,busy=false}:{registered:readonly {country:string;region:string}[];onSelect:(country:string,region:string,trend:TravelTrendSeed)=>void;busy?:boolean}) {
+export default function TravelTripdamoaReference({registered,onSelect,busy=false}:{registered:readonly {country:string;region:string}[];onSelect:(country:string,region:string,trend:TravelTrendSeed)=>boolean;busy?:boolean}) {
   const [raw,setRaw]=useState("");
   const [cities,setCities]=useState<PastedTravelCity[]>([]);
   const [importedOn,setImportedOn]=useState("");
@@ -23,7 +23,7 @@ export default function TravelTripdamoaReference({registered,onSelect,busy=false
   function choose(city:PastedTravelCity){
     if(busy||isRegisteredTravelCity(city,registered))return;
     const seed=makeTravelTrendSeed({source:"tripdamoa",sourceUrl:TRIPDAMOA_URL,asOf:importedOn,dateBasis:"import",country:city.country,region:city.region,keywords:[],popularityRank:city.rank,searchInterest:city.interest});
-    onSelect(city.country,city.region,seed);
+    if(!onSelect(city.country,city.region,seed))return;
     setMessage(city.region+" 선택 · 아래에서 자동 기획 또는 경험·사진 추가를 선택하세요.");
   }
   return <section className="rounded-2xl border border-blue-100 bg-white p-4 md:p-6 space-y-3">
