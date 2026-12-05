@@ -6,7 +6,7 @@ import TripDashboard from "../components/trip-dashboard";
 import { listDestinations, nhaTrang, type TripDestination } from "../components/trip-photo-library";
 import { nhaTrangEditorialUpdates, nhaTrangTopics, travelStages } from "../components/nha-trang-plan";
 import { validTravelUrl } from "../components/travel-writing";
-import { buildEvidenceTopics, inferPreparationStage, keywordTopicKey, topicKey, type SearchSignal, type TopicSource } from "./travel-topic-evidence";
+import { buildEvidenceTopics, inferPreparationStage, topicKey, type SearchSignal, type TopicSource } from "./travel-topic-evidence";
 import { buildHawaiiPlaceTopics, hawaiiPlanningKeyword } from "./hawaii-topic-plan";
 import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 
@@ -158,7 +158,7 @@ function appendResearchTopics(existing: Topic[], discovered: Topic[]) {
   const result = [...existing];
   for (const topic of discovered) {
     const index = result.findIndex(item => item.id === topic.id || topicKey(item.title) === topicKey(topic.title) ||
-      keywordTopicKey(item) === keywordTopicKey(topic));
+      Boolean(item.keyword && topic.keyword && topicKey(item.keyword) === topicKey(topic.keyword)));
     if (index < 0) {
       result.push(topic);
     } else {
@@ -572,8 +572,8 @@ export default function IndependentTravelSeries() {
           if (!series.some(entry => entry.trip && usesFocusedTopics(entry.trip))) return undefined;
           const topics = series.flatMap(entry => entry.topics);
           const bookings = topics.filter(topic => topic.kind === "예약형" && topic.evidence?.length).length;
-          const target = Math.max(minimumReservationCount, Math.ceil(topics.length * 0.7));
-          return bookings < target ? `확인된 예약유도형 ${bookings}/${target}편 · 실제 객실과 상품 조사 대기` : undefined;
+          const matched = topics.filter(topic => topic.search).length;
+          return `검색 신호 연결 ${matched}편 · 출처 링크가 있는 예약형 ${bookings}편 · 근거가 부족한 후보는 추가 조사 대상입니다.`;
         })(),
         sources: [...new Map(linked(item).flatMap(series => series.sources ?? []).map(source => [source.url, source])).values()],
 
