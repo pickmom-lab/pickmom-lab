@@ -174,6 +174,8 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   const [createdAreas, setCreatedAreas] = useState<TripDestination[]>([]);
   const [parentDraft, setParentDraft] = useState<TripDestination>();
   const createdAction = useRef<HTMLButtonElement>(null);
+  const trendForm = useRef<HTMLDivElement>(null);
+  const [destinationsLoaded,setDestinationsLoaded]=useState(false);
   const [section, setSection] = useState<Section>("개요");
   const [stage, setStage] = useState<number>();
   const [addStage, setAddStage] = useState<number>();
@@ -201,9 +203,10 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   }, [created]);
   const [error, setError] = useState("");
 
+  useEffect(()=>{if(adding&&trendSeed)trendForm.current?.scrollIntoView({block:"start",behavior:"smooth"});},[adding,trendSeed]);
   useEffect(() => {
     listDestinations().then(items => {
-      setDestinations(items);
+      setDestinations(items);setDestinationsLoaded(true);
       const activeId = sessionStorage.getItem(activeDestinationKey);
       setSelected(items.find(item => item.id === activeId));
     }).catch(() => setError("저장된 여행지를 불러올 수 없어요."));
@@ -270,7 +273,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   }
 
   async function add() {
-    if (!region.trim()) return;
+    if (saving || !region.trim()) return;
     setSaving(true);
     setError("");
     try {
@@ -356,7 +359,8 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         finishCreation(areas.length === 1 ? areas[0] : parent, areas.length > 1 ? areas : []);
         return;
       }
-      let destination = destinations.find(item => item.id === id);
+      let destination = (await listDestinations()).find(item => item.id === id);
+      const existedBeforeSave=Boolean(destination);
       if (!destination) {
         if(photoDrafts.length)await saveTripPhotosForDestination({id,country:resolvedCountry,region:regionName,scope},photoDrafts);
         else await saveDestination(resolvedCountry, regionName, scope);
@@ -365,7 +369,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         destination = updated.find(item => item.id === id);
       }
       if (!destination) throw new Error("Destination missing");
-      if(photoDrafts.length)await saveTripPhotosForDestination(destination,photoDrafts);
+      if(existedBeforeSave&&photoDrafts.length)await saveTripPhotosForDestination(destination,photoDrafts);
       if(trendSeed&&topicsFor(destination).length){finishCreation(destination);return;}
       if (!onCreatePlan(destination, { region: destination.region, travelers: traveler ? [traveler] : [], hotel: hotel.trim(), details: details.trim(), season: travelMonth, trend: trendForDestination(trendSeed, destination.country, destination.region) })) {
         setError("여행지는 저장했지만 글감은 저장하지 못했어요. 다시 시도해 주세요.");
@@ -465,7 +469,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     </header>
     {error && <p className="rounded-lg border border-rose-200 bg-white p-3 text-sm text-rose-800" role="status">{error}</p>}
     {!selected ? <>
-      <TravelTripdamoaReference registered={destinations} onSelect={selectTrendDestination} busy={saving} />
+      <TravelTripdamoaReference registered={destinations} onSelect={selectTrendDestination} busy={saving||!destinationsLoaded} />
       <details className="rounded-xl border border-blue-100 bg-white p-3"><summary className="cursor-pointer text-sm font-medium">네이버 데이터랩 TOP 500 (추가 조사)</summary><div className="mt-2"><TravelDatalabTop500 registered={destinations} onSelect={selectTrendDestination} /></div></details>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-lg font-semibold">관리 중인 여행시리즈</h3>
@@ -493,12 +497,13 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           setCreatedAreas([]);
         }}>{createdAreas.length ? created.region + " 프로젝트 보기" : "글감 보기"}</button>
       </section>}
-      {adding && <Panel title={parentDraft ? parentDraft.region + " 하위 여행지 추가" : trendSeed ? trendSeed.region + " 여행지 추가" : "새 여행지"}>
+      {adding && <div ref={trendForm} className="scroll-mt-4"><Panel title={parentDraft ? parentDraft.region + " 하위 여행지 추가" : trendSeed ? trendSeed.region + " 여행지 추가" : "새 여행지"}>
         <form className="space-y-4" onSubmit={event => event.preventDefault()}>
-          {trendSeed&&<div className="rounded-xl border border-blue-100 p-3 space-y-2"><p className="font-semibold">{trendSeed.country} · {trendSeed.region}</p><p className="text-xs text-slate-600">그냥 검색 수요로 기획하거나, 직접 경험과 사진을 추가한 다음 시작하세요.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={saving||quickExperience} className={primary} onClick={()=>void add()}>{saving?"등록 중…":"검색 기반 글감 만들기"}</button><button type="button" disabled={saving} className={secondary} onClick={()=>setQuickExperience(value=>!value)}>{quickExperience?"추가 입력 접기":"경험·사진·추가 요청"}</button><button type="button" disabled={saving} className={secondary} onClick={()=>{if((details.trim()||photoDrafts.length)&&!window.confirm("입력한 메모와 사진 선택을 취소할까요?"))return;setAdding(false);setTrendSeed(undefined);setQuickExperience(false);setPhotoDrafts([]);setDetails("");}}>취소</button></div></div>}
+          {trendSeed&&<div className="rounded-xl border border-blue-100 p-3 space-y-2"><p className="font-semibold">{trendSeed.country} · {trendSeed.region}</p><p className="text-xs text-slate-600">그냥 검색 수요로 기획하거나, 직접 경험과 사진을 추가한 다음 시작하세요.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={saving||quickExperience} className={primary} onClick={()=>void add()}>{saving?"등록 중…":"검색 기반 글감 만들기"}</button><button type="button" disabled={saving} className={secondary} onClick={()=>{if(!quickExperience){setQuickExperience(true);return;}if((details.trim()||photoDrafts.length||hotel||traveler||travelMonth)&&!window.confirm("추가 입력을 지우고 검색 기반 기획으로 돌아갈까요?"))return;setDetails("");setPhotoDrafts([]);setHotel("");setTraveler(undefined);setTravelMonth("");setAreaHotels({});setQuickExperience(false);}}>{quickExperience?"검색 기반으로 돌아가기":"경험·사진·추가 요청"}</button><button type="button" disabled={saving} className={secondary} onClick={()=>{if((details.trim()||photoDrafts.length)&&!window.confirm("입력한 메모와 사진 선택을 취소할까요?"))return;setAdding(false);setTrendSeed(undefined);setQuickExperience(false);setPhotoDrafts([]);setDetails("");}}>취소</button></div></div>}
           {(!trendSeed||quickExperience)&&<>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm">{parentDraft ? "하위 지역" : "국가 또는 지역"}<input className={field} required disabled={saving} list="studio-regions" value={region} maxLength={140} onChange={event => {
+              if(photoDrafts.length&&!window.confirm("여행지를 바꾸면 선택한 사진이 해제됩니다. 계속할까요?"))return;
               setRegion(event.target.value);
               setTrendSeed(undefined);setPhotoDrafts([]);
               setCountryCandidates([]);
@@ -506,7 +511,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
             }} placeholder={parentDraft ? "예: 와이키키, 힐로" : "예: 하와이, 와이키키, 힐로"} /></label>
             <datalist id="studio-regions">{suggestedRegions(country).map(name => <option key={name} value={name} />)}</datalist>
             {parentDraft ? <p className="self-end pb-2 text-sm text-slate-600">{parentDraft.country} · 상위 여행지 {parentDraft.region}</p> : countryOpen ? <label className="grid gap-1 text-sm">국가
-              <select className={field} value={country} disabled={saving} onChange={event => { setCountry(event.target.value); setTrendSeed(undefined);setPhotoDrafts([]); }}>
+              <select className={field} value={country} disabled={saving} onChange={event => { if(photoDrafts.length&&!window.confirm("국가를 바꾸면 선택한 사진이 해제됩니다. 계속할까요?"))return;setCountry(event.target.value); setTrendSeed(undefined);setPhotoDrafts([]); }}>
                 <option value="">자동으로 찾기</option>
                 {countryCandidates.length > 0 && <optgroup label="지역 검색 결과">{countryCandidates.map(item => <option key={item.country} value={item.country}>{item.label}</option>)}</optgroup>}
                 <optgroup label="전체 국가 및 지역">{Array.from(new Set([...countryOptions, ...destinations.map(item => item.country)])).filter(name => !countryCandidates.some(item => item.country === name)).map(name => <option key={name} value={name}>{name}</option>)}</optgroup>
@@ -548,7 +553,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           </div>
           </>}
         </form>
-      </Panel>}
+      </Panel></div>}
       {Array.from(new Set(destinations.map(item => item.country))).map(name => <section key={name} aria-label={name}>
         <h4 className="mb-2 text-sm font-semibold text-[#665174]">{name}</h4>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
