@@ -53,24 +53,27 @@ export async function GET(request: NextRequest) {
   };
   const focused = request.nextUrl.searchParams.get("focused") === "1";
   const details = request.nextUrl.searchParams.getAll("subject").map(value => value.trim().slice(0, 40)).filter(Boolean).slice(0, 6);
-  const regional = localSuffixes[region] ?? ["", " 호텔", " 가족 숙소", " 공항"];
+  const regional = localSuffixes[region] ?? ["", " 호텔", " 가볼만한 곳", " 공항", " 여행 체험"];
   const aliases = [...new Set([...travelSearchAliases(subject), ...(hotel && region ? [region] : [])])];
   const keys = aliases.map(topicKey);
-  const queries = focused && details.length
-    ? details.map(detail => region + " " + detail)
-    : hotel
+  const baseline = hotel
     ? [...["", " 조", " 리", " 객", " 주", " 수", " 비교"].map(suffix => subject + suffix), ...travelSearchAliases(subject).slice(1),
       ...(localSuffixes[region] ?? []).map(suffix => region + suffix)]
     : regional.map(suffix => subject + suffix);
-  const naverQueries = focused && details.length ? queries : [subject];
+  // Audience/season queries supplement the baseline; they must not replace it.
+  const targeted = focused ? details.map(detail => (hotel && !/공항|차량|투어|체험|레스토랑|축제/.test(detail) ? subject : region || subject) + " " + detail) : [];
+  const queries = [...new Set([...targeted, ...baseline])].slice(0, 14);
+  const naverQueries = [...new Set([subject, ...targeted])].slice(0, 7);
   const results = await Promise.allSettled([...naverQueries.map(naverSuggestions), ...queries.map(googleSuggestions)]);
   const distinct = new Map<string, SearchSignal>();
   for (const result of results) {
     if (result.status !== "fulfilled") continue;
     for (const signal of result.value) {
       const key = topicKey(signal.keyword);
-      if (!keys.some(subjectAlias => key.includes(subjectAlias)) || keys.includes(key) || distinct.has(key)) continue;
-      distinct.set(key, signal);
+      if (!keys.some(subjectAlias => subjectAlias && key.includes(subjectAlias)) || keys.includes(key)) continue;
+      const previous = distinct.get(key);
+      const hasCounts = (item: SearchSignal) => item.pc !== undefined || item.mobile !== undefined;
+      if (!previous || (signal.provider === "naver" && (previous.provider !== "naver" || (!hasCounts(previous) && hasCounts(signal))))) distinct.set(key, signal);
     }
   }
   return NextResponse.json({ signals: [...distinct.values()].slice(0, 60) });
