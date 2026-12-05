@@ -1,0 +1,47 @@
+name: Travel topic regression
+on:
+  pull_request:
+    paths:
+      - 'pickmom-web/src/app/travel-series/**'
+      - 'pickmom-web/src/app/api/travel-keywords/**'
+      - 'pickmom-web/src/app/components/trip-dashboard.tsx'
+      - 'pickmom-web/src/app/components/travel-datalab-top500.tsx'
+      - 'pickmom-web/src/app/components/travel-tripdamoa-reference.tsx'
+      - 'pickmom-web/src/app/components/travel-photo-correction.ts'
+      - 'pickmom-web/src/app/components/travel-draft-preview.tsx'
+      - 'pickmom-web/tests/travel-*.test.mjs'
+      - '.github/workflows/travel-topic-regression.yml'
+  push:
+    branches: [feature/travel-topic-stability-v1, feature/travel-datalab-top500]
+permissions:
+  contents: read
+jobs:
+  topic-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: pickmom-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-strip-types --test tests/travel-audience-policy.test.mjs tests/travel-topic-quality.test.mjs tests/travel-datalab-top500.test.mjs tests/travel-trend-photo.test.mjs
+  app-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pickmom-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: pickmom-web/package-lock.json
+      - run: npm ci
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run build
