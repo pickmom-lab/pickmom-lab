@@ -33,7 +33,7 @@ export function TravelTopicBoard<T extends BoardTopic>({topics,onOpen,onQueue,sh
     <div className="flex flex-wrap gap-2 text-xs text-slate-600"><span className="font-medium text-blue-900">{boardState(t)}</span><span>{t.owner.region} · {t.kind}</span></div>
     <h4 className="text-sm font-semibold break-words">{t.title}</h4>
     {t.keyword&&<p className="text-xs text-slate-600 break-words">키워드: {t.keyword}</p>}
-    <p className="text-xs text-slate-600">{t.review?.demand==="observed"?"검색 근거·편집 검수 통과":t.review?"출처 기반 추가 조사":"검색 적합성 추가 확인"}{monthlySearch(t.search)!==undefined?" · 월간 검색 "+monthlySearch(t.search)?.toLocaleString("ko-KR"):t.search?.provider==="google"?" · Google 검색 제안(검색량 미확인)":""}</p>
+    <p className="text-xs text-slate-600">{t.review?.seriesReviewed&&t.review.demand==="observed"?"검색 근거·시리즈 검수 통과":t.review?.seriesReviewed?"출처 기반 추가 조사":t.review?"이전 검수 · 시리즈 재검수 필요":"검색 적합성 추가 확인"}{monthlySearch(t.search)!==undefined?" · 월간 검색 "+monthlySearch(t.search)?.toLocaleString("ko-KR"):t.search?.provider==="google"?" · Google 검색 제안(검색량 미확인)":""}</p>
     <div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={()=>onOpen(t)}>글감 상세</button>{boardState(t)!=="발행 표시"&&<button type="button" className={boardState(t)==="작성 대기"?button:primary} onClick={()=>{const queued=boardState(t)!=="작성 대기";setMessage(onQueue([t.id],queued)?queued?"작성 대기에 추가했어요.":"작성 대기에서 뺐어요.":"저장 실패. 다시 시도해 주세요.");}}>{boardState(t)==="작성 대기"?"대기에서 빼기":"작성 대기에 추가"}</button>}</div>
    </article>)}
    {!rows.length&&<p className="p-4 text-sm text-slate-600">조건에 맞는 글감이 없어요.</p>}
