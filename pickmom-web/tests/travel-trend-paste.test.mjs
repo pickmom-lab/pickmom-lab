@@ -39,3 +39,9 @@ test("import date does not imply ranking date and does not introduce invented ke
   assert.match(travelTrendBrief(seed),/원본 집계일 미확인/);
   assert.equal(seed.keywords.length,0);
 });
+
+test("rendered clipboard rank/arrow and interest can span lines",()=>{
+  const {cities}=parsePastedTravelCities("1\n–\n후쿠오카\n일본\n검색 관심도\n121\n2\n↑\n홍콩\n홍콩·마카오\n검색 관심도\n62");
+  assert.deepEqual(cities.map(x=>[x.rank,x.region,x.country,x.interest]),[[1,"후쿠오카","일본",121],[2,"홍콩","홍콩",62]]);
+  assert.equal(isRegisteredTravelCity(cities[1],[{country:"홍콩·마카오",region:"홍콩"}]),true);
+});
