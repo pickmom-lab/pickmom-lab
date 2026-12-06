@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {buildBlogDiscoveryQueries,normalizeBlogDiscovery,acceptTopicReviews,publicQuerySubjects} from "../src/app/travel-series/travel-discovery-quality.ts";
-import {selectTravelTopicCandidates} from "../src/app/travel-series/travel-topic-quality.ts";
+import {selectTravelTopicCandidates,travelTopicContextKey} from "../src/app/travel-series/travel-topic-quality.ts";
 const trip=(region,travelers=[],details="",season="")=>({region,travelers,details,season,hotel:""});
 test("same query strategy adapts across destinations and selected readers without forced activities",()=>{
   for(const region of ["하와이","삿포로","다낭","홍콩","부산","케이프타운","헬싱키"]){
@@ -60,4 +60,12 @@ test("unreviewed legacy web candidates excluded, protected user work and reviewe
 test("public note query plan is limited and rejects obvious personal identifiers",()=>{
   assert.deepEqual(publicQuerySubjects({subjects:["별 관측 투어","01012345678","예약번호 123","헬기 투어","골프"]}),["별 관측 투어","헬기 투어"]);
   assert.deepEqual(publicQuerySubjects({subjects:["https://example.com","메일@test.com",""]}),[]);
+});
+
+test("changing conditions invalidates review without affecting protected work",()=>{
+ const original=trip("하와이",["커플"],"별 관측","1월");
+ const candidate={id:"evidence-web-reviewed",title:"하와이 별 관측",review:{version:1,reason:"검수",decisionKey:"stars",blogSampleIds:[],demand:"observed",contextKey:travelTopicContextKey(original)}};
+ assert.equal(selectTravelTopicCandidates(original,[candidate]).length,1);
+ assert.equal(selectTravelTopicCandidates({...original,details:"스노클링"},[candidate]).length,0);
+ assert.equal(selectTravelTopicCandidates({...original,travelers:["아이랑"]},[candidate]).length,0);
 });
