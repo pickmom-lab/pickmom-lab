@@ -6,6 +6,7 @@ import { deleteDestination, destinationId, listDestinations, nhaTrang, saveDesti
 import TripLibrary from "./trip-library";
 import TravelDatalabTop500 from "./travel-datalab-top500";
 import TravelTripdamoaReference from "./travel-tripdamoa-reference";
+import { isRegisteredTravelCity } from "../travel-series/travel-trend-paste";
 import { trendForDestination, type TravelTrendSeed } from "../travel-series/travel-trend-seed";
 import { TemplateSettings } from "./travel-template";
 import { companions, kinds, travelKindLabel, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
@@ -196,6 +197,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   const [details, setDetails] = useState("");
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef=useRef(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
@@ -242,9 +244,9 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     : parsedRoute;
 
   function selectTrendDestination(market: string, place: string, trend?: TravelTrendSeed) {
-        if(saving)return false;
+        if(savingRef.current||!destinationsLoaded)return false;
         if(adding&&(details.trim()||photoDrafts.length)&&!window.confirm("작성 중인 메모와 첨부 사진 선택을 취소하고 다른 여행지를 선택할까요?"))return false;
-        const existing = destinations.find(item => item.country === market && item.region === place);
+        const existing = destinations.find(item => isRegisteredTravelCity({country:market,region:place},[item]));
         if (existing) { open(existing); return true; }
         setCreated(undefined); setCreatedAreas([]); setParentDraft(undefined);
         setCountry(market); setCountryOpen(true); setCountryCandidates([{country:market,label:market}]);
@@ -273,7 +275,8 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   }
 
   async function add() {
-    if (saving || !region.trim()) return;
+    if (savingRef.current || !destinationsLoaded || !region.trim()) return;
+    savingRef.current=true;
     setSaving(true);
     setError("");
     try {
@@ -359,7 +362,13 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         finishCreation(areas.length === 1 ? areas[0] : parent, areas.length > 1 ? areas : []);
         return;
       }
-      let destination = (await listDestinations()).find(item => item.id === id);
+      const latest=await listDestinations();
+      setDestinations(latest);
+      let destination = latest.find(item => item.id === id || (trendSeed && isRegisteredTravelCity({country:resolvedCountry,region:regionName},[item])));
+      if(trendSeed&&destination&&topicsFor(destination).length){
+        setError("이미 등록된 여행지입니다. 기존 프로젝트에서 경험과 사진을 추가해 주세요.");
+        return;
+      }
       const existedBeforeSave=Boolean(destination);
       if (!destination) {
         if(photoDrafts.length)await saveTripPhotosForDestination({id,country:resolvedCountry,region:regionName,scope},photoDrafts);
@@ -370,7 +379,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
       }
       if (!destination) throw new Error("Destination missing");
       if(existedBeforeSave&&photoDrafts.length)await saveTripPhotosForDestination(destination,photoDrafts);
-      if(trendSeed&&topicsFor(destination).length){finishCreation(destination);return;}
+
       if (!onCreatePlan(destination, { region: destination.region, travelers: traveler ? [traveler] : [], hotel: hotel.trim(), details: details.trim(), season: travelMonth, trend: trendForDestination(trendSeed, destination.country, destination.region) })) {
         setError("여행지는 저장했지만 글감은 저장하지 못했어요. 다시 시도해 주세요.");
         return;
@@ -379,6 +388,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
     } catch {
       setError("여행지를 저장할 수 없어요. 브라우저 저장 설정을 확인해 주세요.");
     } finally {
+      savingRef.current=false;
       setSaving(false);
     }
   }
@@ -474,11 +484,13 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-lg font-semibold">관리 중인 여행시리즈</h3>
         <div className="flex gap-2"><button className={secondary} onClick={onManageSeries}>저장된 연재 관리</button>
-          <button className={primary} onClick={() => {
+          <button className={primary} disabled={saving||!destinationsLoaded} onClick={() => {
+            if(adding&&(details.trim()||photoDrafts.length||hotel||traveler||travelMonth)&&!window.confirm("작성 중인 내용과 사진 선택을 취소할까요?"))return;
             setCreated(undefined);
             setCreatedAreas([]);
             setParentDraft(undefined);
             setTrendSeed(undefined);setQuickExperience(false);setPhotoDrafts([]);
+            setRegion("");setCountry("");setDetails("");setHotel("");setTraveler(undefined);setTravelMonth("");setAreaHotels({});setCountryCandidates([]);setCountryOpen(false);
             setAdding(value => !value);
           }}>{adding ? "닫기" : "여행지 추가"}</button></div>
       </div>
@@ -549,7 +561,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
             <p className="mt-1 text-xs">글감 만들기를 선택하면 입력한 조건으로 웹 출처도 조사해요.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={primary} disabled={saving || !region.trim()} onClick={() => void add()}>{saving ? "여행지 확인 중…" : "여행지 추가하고 글감 만들기"}</button>
+            <button type="button" className={primary} disabled={saving || !destinationsLoaded || !region.trim()} onClick={() => void add()}>{saving ? "여행지 확인 중…" : "여행지 추가하고 글감 만들기"}</button>
           </div>
           </>}
         </form>
