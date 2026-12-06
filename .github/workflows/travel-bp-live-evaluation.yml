@@ -1,0 +1,41 @@
+name: One-time live travel benchmark evaluation
+on:
+  push:
+    branches: [test/travel-bp-live-evaluation]
+    paths: ['.github/workflows/travel-bp-live-evaluation.yml']
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare public search evidence and deployed topic API (one call per region)
+        run: |
+          node --input-type=module <<'NODE'
+          const base="https://pickmom-lab.vercel.app";
+          const cases=[["호주","호주",["foxyland96","mojji486_"]],["호주","시드니",["foxyland96","mojji486_"]],["미국","하와이",["mojji486_","hyoyeol"]],["괌","괌",["mojji486_","hyoyeol"]],["베트남","나트랑",["mojji486_","hyoyeol"]]];
+          async function get(path,options={}){
+            try{const r=await fetch(base+path,{...options,signal:AbortSignal.timeout(125000)});const raw=await r.text();try{return {status:r.status,data:JSON.parse(raw)}}catch{return {status:r.status,data:{error:"non-JSON response"}}}}catch(e){return {status:0,data:{error:String(e.message).slice(0,160)}}}
+          }
+          const check=await get("/api/naver/blog-search?"+new URLSearchParams({query:"시드니 여행"}));
+          console.log("PUBLIC_BLOG_ACCESS",JSON.stringify({status:check.status,error:check.data.error,count:check.data.items?.length}));
+          if(check.status!==200){console.log("STOP: deployed Naver search unavailable; no paid AI calls made");process.exit(0);}
+          function author(link){
+            try{const u=new URL(link);if(!["blog.naver.com","m.blog.naver.com"].includes(u.hostname))return "";return u.searchParams.get("blogId")??u.pathname.split("/")[1]??""}catch{return ""}
+          }
+          async function evaluate([country,region,authors]){
+            const queries=[region+" 여행",region+" 여행 추천",...authors.map(a=>region+" 여행 "+a)];
+            const [kw,...blog]=await Promise.all([get("/api/travel-keywords?"+new URLSearchParams({region,hotel:""})),...queries.map(query=>get("/api/naver/blog-search?"+new URLSearchParams({query})))]);
+            const signals=Array.isArray(kw.data.signals)?kw.data.signals.slice(0,40):[];
+            const samples=blog.flatMap((r,i)=>(Array.isArray(r.data.items)?r.data.items.slice(0,5):[]).map((item,j)=>({id:"q"+i+"r"+(j+1),query:queries[i],rank:j+1,title:item.title,url:item.link,postDate:item.postDate})));
+            const bp=[...new Map(samples.filter(s=>authors.includes(author(s.url))).map(s=>[s.url,s])).values()];
+            console.log("BASELINE_EVIDENCE",JSON.stringify({region,signals:signals.length,searchStatus:kw.status,blogStatus:blog.map(x=>x.status),bp:bp.map(s=>({title:s.title,url:s.url})),general:samples.slice(0,5).map(s=>({title:s.title,url:s.url})),keywordSample:signals.slice(0,8).map(s=>s.keyword)}));
+            const result=await get("/api/openai/travel-research",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"focused-topics",searchSignals:signals,blogSamples:samples,query:"여행지 "+country+" "+region+"\n구성원 미정, 숙소 미정. 실제 검색 관심 소재를 우선하고 지정 참고 블로그 "+authors.join(", ")+"의 제목 질문을 참고. 현재 지역 실제 상품·시기·정보 출처 확인. 작성 가치가 높은 글감만 제안."})});
+            console.log("BASELINE_TOPICS",JSON.stringify({region,status:result.status,error:result.data.error,reviewStatus:result.data.reviewStatus,topics:(result.data.topics??[]).map(t=>({title:t.title,keyword:t.keyword,group:t.group,review:t.review?.demand,source:t.source?.url}))}));
+          }
+          for(let i=0;i<cases.length;i+=2)await Promise.all(cases.slice(i,i+2).map(evaluate));
+          NODE
