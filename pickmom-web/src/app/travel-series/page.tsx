@@ -13,7 +13,7 @@ import { buildPhuQuocTopics, isPhuQuoc } from "./phu-quoc-topic-plan";
 import { buildMonthDecisionTopics, buildPartyRoomTopics, buildTravelPlan, companions, defaultMix, kinds, partyComposition, partyCountLabel, partyName, travelKindLabel, type Companion, type Kind, type Mix, type Trip } from "./travel-plan";
 import { buildVerifiedBookingTopics, buildVerifiedStayComparison } from "./verified-booking-plan";
 import { audiencePlanningBrief, buildAudienceSearchSubjects, buildAudienceTopicCandidates } from "./travel-audience-policy";
-import { selectTravelTopicCandidates, travelResearchContext } from "./travel-topic-quality";
+import { selectTravelTopicCandidates, travelResearchContext, travelTopicContextKey } from "./travel-topic-quality";
 import { travelTrendBrief } from "./travel-trend-seed";
 import { buildBlogDiscoveryQueries, normalizeBlogDiscovery, publicQuerySubjects, type BlogDiscovery, type TopicReview } from "./travel-discovery-quality";
 import { benchmarkPlanningBrief, buildFocusedTravelTopics, buildTravelFoundation, focusedSearchSubjects, focusedTopicMinimum, matchesTripExperience } from "./experience-topic-plan";
@@ -450,7 +450,7 @@ export default function IndependentTravelSeries() {
         if (!authoringKinds[topic.group] || !topicKey(topic.title) || (focused && topic.group !== "reservation" && !supportedDiscovery && !matchesTripExperience(trip, topic.title, topic.keyword) && !matchesTripExperience({ ...trip, details: "" }, topic.title, topic.keyword)) || (trip.hotel && /항공권|여행\s*준비물|여행\s*시기/.test(topic.title))) return [];
         return [{
           id: "evidence-web-" + topicKey(topic.keyword).slice(0, 100), title: topic.title, keyword: search?.keyword ?? topic.keyword,
-          search, kind: authoringKinds[topic.group], status: "예정", note: topic.intent, evidence: [source], review:topic.review, generated:true,
+          search, kind: authoringKinds[topic.group], status: "예정", note: topic.intent, evidence: [source], review:{...topic.review,contextKey:travelTopicContextKey(trip)}, generated:true,
           stage: travelStages[inferPreparationStage(topic.title, topic.keyword) ?? (topic.group === "reservation" ? 3 : 6)],
         }];
       }) : [];
