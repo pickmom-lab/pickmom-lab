@@ -33,6 +33,10 @@ export function filterBoardTopics<T extends BoardTopic>(topics:readonly T[],stat
     return score(b)-score(a)||(monthlySearch(b.search)??-1)-(monthlySearch(a.search)??-1);
   });
 }
+export const primaryRecommendationLimit=8;
+export function primaryRecommendations<T extends BoardTopic>(topics:readonly T[]):T[]{
+  return uniqueBoardTopics(topics).filter(t=>boardState(t)==="추천 글감").sort((a,b)=>(a.review?.editorialRank??999)-(b.review?.editorialRank??999)||(monthlySearch(b.search)??-1)-(monthlySearch(a.search)??-1)).slice(0,primaryRecommendationLimit);
+}
 export function uniqueSearchSignals(signals:readonly SearchSignal[]){
   const seen=new Map<string,SearchSignal>();
   for(const s of signals){
