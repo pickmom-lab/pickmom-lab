@@ -163,7 +163,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
     </div>
     <p className="mt-1 text-sm font-medium">{topic.title}</p>
     <p className="mt-1 text-xs text-slate-600">{topic.review?.demand==="observed"?"검색 근거·편집 검수 통과":topic.review?"출처 기반 추가 조사 후보":"기존 글감 · 검색 적합성 별도 확인"}{topic.review&&` · ${topic.review.reason}`}</p>
-    {!!topic.review?.blogEvidence?.length&&<details className="mt-1 text-xs text-slate-600"><summary>참고 검색 결과</summary>{topic.review.blogEvidence.map(sample=><p key={sample.url}><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.title}</a> · {sample.query} 정확도순 {sample.rank}위 표본</p>)}</details>
+    {!!topic.review?.blogEvidence?.length&&<details className="mt-1 text-xs text-slate-600"><summary>참고 검색 결과</summary>{topic.review.blogEvidence.map(sample=><p key={sample.url}><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.title}</a> · {sample.query} 정확도순 {sample.rank}위 표본</p>)}</details>}
     {topic.search ? <p className="mt-1 text-xs text-slate-600">
       {topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}
       {topic.search.provider === "naver" && (topic.search.pc !== undefined || topic.search.mobile !== undefined) &&
