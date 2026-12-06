@@ -8,18 +8,23 @@ const normalized=(s:string)=>s.normalize("NFKC").trim().toLowerCase().replace(/\
 const aliases:Record<string,string>={냐짱:"나트랑",나짱:"나트랑",푸꿕:"푸꾸옥",동경:"도쿄",상해:"상하이",하노이:"하노이",코타키나바루:"코타키나발루",타이페이:"타이베이",타이완:"대만",한국:"대한민국",국내:"대한민국"};
 const key=(s:string)=>normalized(aliases[normalized(s)]??s);
 export function isRegisteredTravelCity(city:Pick<PastedTravelCity,"country"|"region">,registered:readonly {country:string;region:string}[]){
-  return registered.some(item=>key(item.country)===key(city.country)&&key(item.region)===key(city.region));
+  const market=(item:{country:string;region:string})=>["홍콩·마카오","괌·사이판"].includes(item.country)?grouped[item.region]??item.country:item.country;
+  return registered.some(item=>key(market(item))===key(market(city))&&key(item.region)===key(city.region));
 }
 const countryPattern=Object.keys(labels).sort((a,b)=>b.length-a.length).join("|");
 export function parsePastedTravelCities(raw:string):{cities:PastedTravelCity[];skipped:number} {
   if(raw.length>100_000)throw Error("한 번에 10만 자 이하로 붙여넣어 주세요.");
-  const input=raw.normalize("NFKC").replace(/\r/g,"").replace(/\u00a0/g," ");
+  const input=raw.normalize("NFKC").replace(/\r/g,"").replace(/\u00a0/g," ")
+    // Clipboard from a rendered page may put the rank, arrow and metric on separate lines.
+    .replace(/(검색[ \t]*관심도)[ \t]*\n[ \t]*([\d,]+(?:\.\d+)?)/g,"$1 $2")
+    .replace(/(^|\n)[ \t]*(\d{1,2})[ \t]*\n[ \t]*([–—↑↓-])[ \t]*\n?[ \t]*/g,"$1$2$3")
+    .replace(/(^|\n)[ \t]*(\d{1,2})[ \t]*\n(?=[ \t]*[가-힣A-Za-z])/g,"$1$2. ");
   // Markdown copied list or plain browser text. A rank must start a new line.
-  const blocks=input.split(/\n(?=\s*(?:[-*]\s*)?\d{1,2}(?:[.)]\s*|\s+|[–—-]))/);
+  const blocks=input.split(/\n(?=\s*(?:[-*]\s*)?\d{1,2}(?:[.)]\s*|\s+|[–—↑↓-]))/);
   const cities:PastedTravelCity[]=[];let skipped=0;
   const seen=new Set<string>();
   for(const block of blocks){
-    const head=block.match(/^\s*(?:[-*]\s*)?(\d{1,2})(?:[.)]\s*|\s+|[–—-])\s*(?:\d{1,2}\s*[–—↑↓-]\s*)?/);
+    const head=block.match(/^\s*(?:[-*]\s*)?(\d{1,2})(?:[.)]\s*|\s+|[–—↑↓-])\s*(?:\d{1,2}\s*[–—↑↓-]\s*)?/);
     if(!head)continue;
     const rank=Number(head[1]);if(rank<1||rank>20)continue;
     let rest=block.slice(head[0].length).trim();
