@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {boardCounts,boardState,filterBoardTopics,monthlySearch,uniqueSearchSignals,hasTopicKeyword} from "../src/app/travel-series/travel-topic-board.ts";
+import {boardCounts,boardState,primaryRecommendations,filterBoardTopics,monthlySearch,uniqueSearchSignals,hasTopicKeyword} from "../src/app/travel-series/travel-topic-board.ts";
 const a={id:"a",country:"미국",region:"하와이"},b={id:"b",country:"일본",region:"오사카"};
 const reviewed={version:1,reason:"test",decisionKey:"x",blogSampleIds:[],demand:"observed"};
 const naver={provider:"naver",keyword:"하와이 호텔",pc:100,mobile:"200"};
@@ -25,4 +25,11 @@ test("keyword list deduplicates and preserves measured signal; existing topic bl
  assert.equal(hasTopicKeyword(topics,"하와이호텔"),true);
  assert.equal(hasTopicKeyword(topics,"오사카 교통"),true);
  assert.equal(hasTopicKeyword(topics,"오사카 공항"),false);
+});
+
+test("primary recommendations are capped, editorial order beats search count, and no weak filler",()=>{
+ const good=Array.from({length:12},(_,i)=>({...topics[0],id:"good"+i,review:{...reviewed,editorialRank:i+1},search:{...naver,pc:i*1000}}));
+ assert.deepEqual(primaryRecommendations([...good.reverse(),topics[1],topics[2],topics[3]]).map(t=>t.id),Array.from({length:8},(_,i)=>"good"+i));
+ assert.deepEqual(primaryRecommendations(topics.slice(1)),[]);
+ assert.equal(primaryRecommendations([good[0]]).length,1);
 });
