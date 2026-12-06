@@ -10,6 +10,8 @@ on:
       - 'pickmom-web/src/app/components/travel-photo-correction.ts'
       - 'pickmom-web/src/app/components/travel-draft-preview.tsx'
       - 'pickmom-web/tests/travel-*.test.mjs'
+      - 'pickmom-web/tests/travel-*.browser.mjs'
+      - 'pickmom-web/src/app/components/trip-photo-library.ts'
       - '.github/workflows/travel-topic-regression.yml'
   push:
     branches: [feature/travel-topic-stability-v1, feature/travel-datalab-top500, feature/travel-trend-quick-import]
@@ -45,3 +47,18 @@ jobs:
       - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm run build
+      - name: Install browser test tooling
+        run: |
+          npm install --no-save --package-lock=false playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Mobile registration browser regression (external APIs mocked)
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pickmom-browser.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true; cat /tmp/pickmom-browser.log' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/travel-series >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/travel-series >/dev/null
+          node tests/travel-registration.browser.mjs
