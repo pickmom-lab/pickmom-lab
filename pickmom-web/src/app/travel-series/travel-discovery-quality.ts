@@ -3,7 +3,7 @@ import type { SearchSignal } from "./travel-topic-evidence";
 
 export type BlogSample = { id:string; query:string; rank:number; title:string; url:string; postDate:string };
 export type BlogDiscovery = { query:string; checkedAt?:string; status:"ok"|"empty"|"unavailable"; samples:BlogSample[] };
-export type TopicReview = { version:1; reason:string; decisionKey:string; blogSampleIds:string[]; blogEvidence?:BlogSample[]; contextKey?:string; demand:"observed"|"research" };
+export type TopicReview = { version:1; reason:string; decisionKey:string; blogSampleIds:string[]; blogEvidence?:BlogSample[]; contextKey?:string; editorialRank?:number; demand:"observed"|"research" };
 const key=(v:string)=>v.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
 const audiences:Record<string,string>={"아이랑":"아이와 여행","커플":"커플 여행","대가족":"대가족 여행","부모님이랑":"부모님과 여행","성인 3인 이상":"성인 3인 여행"};
 const amount=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)&&v>=0?v:typeof v==="string"&&/^\d+$/.test(v)?Number(v):undefined;
@@ -69,7 +69,7 @@ export function acceptTopicReviews<T extends ReviewCandidate>(candidates:T[],raw
     if(!decision||decisions.has(decision))return [];
     const matched=signals.some(s=>key(s.keyword)===key(candidate.keyword));
     seenIds.add(item.id);decisions.add(decision);
-    return [{...candidate,review:{version:1 as const,reason:item.reason.trim().slice(0,240),decisionKey:item.decisionKey.trim().slice(0,100),blogSampleIds:ids.slice(0,3),blogEvidence:ids.slice(0,2).flatMap(id=>samples.filter(s=>s.id===id)),demand:matched||ids.length?"observed" as const:"research" as const}}];
+    return [{...candidate,review:{version:1 as const,reason:item.reason.trim().slice(0,240),decisionKey:item.decisionKey.trim().slice(0,100),editorialRank:decisions.size,blogSampleIds:ids.slice(0,3),blogEvidence:ids.slice(0,2).flatMap(id=>samples.filter(s=>s.id===id)),demand:matched||ids.length?"observed" as const:"research" as const}}];
   });
 }
 
