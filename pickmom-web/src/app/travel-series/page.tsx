@@ -373,7 +373,7 @@ export default function IndependentTravelSeries() {
     const entry = current.series.find(series => series.destinationId === destination.id && series.trip);
     const trip = entry?.trip ? { ...entry.trip, details } : undefined;
     const series = entry && trip ? current.series.map(item => item.id !== entry.id ? item : {
-      ...item, trip, signals: undefined, sources: undefined, researchContext: undefined,
+      ...item, trip, signals: undefined, sources: undefined, blogDiscovery:undefined, researchContext: undefined,
       topics: usesFocusedTopics(trip) ? refreshFocusedTopics(item.id, trip, item.topics, [], [], false) : qualityCheckedTopics(item.id, trip, item.topics),
     }) : current.series;
     const saved = save({ ...current, series, activityNotes: { ...current.activityNotes, [destination.id]: details } });
@@ -414,6 +414,7 @@ export default function IndependentTravelSeries() {
         body: JSON.stringify({ mode: "focused-topics", searchSignals: observed.slice(0,25), blogSamples, query: [
           destination.scope === "country" ? "국가 전체 여행 " + destination.country + ". 지역별 여행 거점, 교통 동선과 하위 지역별 비교 주제를 조사." : "여행지 " + destination.country + " " + destination.region,
           "기본 원칙: 현재 실제 검색 관심도를 먼저 조사하고 지역 고유의 인기 소재를 자동 발굴. 독자, 숙소, 추가 요청은 선택 사항이며 입력하지 않아도 조사. 직접 방문 경험은 확인된 메모 외에 창작하지 마세요.",
+          "추가 요청 또는 직접 경험 메모(확인 전 실제 경험으로 단정하지 않음) " + (trip.details || "미입력. 최신 검색 관심 소재를 자동 발굴."),
           "구성원 " + (trip.travelers.map(member => partyName(member) + " (" + partyCountLabel(member) + ")").join(", ") || "미정"),
           "성인 3명 또는 성인 4명 이상이면 성인 정원, 실제 침대, 추가 침대, 대형 객실과 복수 객실 비교를 우선하세요. 입력 인원은 여행 일행 기준이며 숙소 정원이나 아동 나이는 공식 확인 전 단정하지 마세요.",
           trip.hotel ? "지정 숙소 " + trip.hotel + ". 예약유도형은 이 숙소의 실제 객실·요금제·서비스만 조사하고 다른 호텔로 대체하지 마세요." : "숙소 미정. 검색 수요와 지역 특성에 따라 구체적인 주제를 조사하며 숙소 중심으로 제한하지 마세요.",
@@ -423,7 +424,6 @@ export default function IndependentTravelSeries() {
           travelTrendBrief(trip.trend),
           audiencePlanningBrief(trip),
           focused ? "현재 검색 관심도가 높은 실제 소재를 먼저 조사하고, 추가 메모는 관련 단계에 보강하세요. 글 유형은 수요와 근거에 따라 결정하세요. 확인된 수요·상품이 부족하면 정보형과 비교형을 제안하거나 부족한 근거를 표시하세요. 실제 상품명을 확인하고 객실명·침대·정원·뷰·조식·추가 비용 등 예약 직전 손님이 찾는 조건을 제목의 핵심으로 잡으세요. 메모에 없는 특화 활동과 시즌 행사도 실제 지역 관련 검색 근거 및 운영 출처가 있는 경우 별도 발견 후보로 제안하세요. 근거가 없으면 적게 추천하세요. 모르는 상품과 일정을 만들어 채우지 말고 글감에 필요한 입력이나 검증 항목을 명시하세요. 장소·서비스·상품명을 출처에서 확인하고, 같은 의도는 한 편만 만드세요. 아래 질문과 중복된 글감은 피하세요. " + buildFocusedTravelTopics(trip).map(topic => topic.title).join(" / ") : "",
-          "추가 요청 또는 직접 경험 메모(확인 전 실제 경험으로 단정하지 않음) " + (trip.details || "미입력. 최신 검색 관심 소재를 자동 발굴."),
           "주제마다 하나의 구매 결정 질문을 해결하세요. 객실 정원·침대 질문은 한 편으로 묶고, 총액 또는 조식, 위치 또는 이동, 실제 대안 비교는 별개로 구성하세요. 숙소를 지정한 경우 항공·일반 일정·준비물 같은 범용 주제는 제외하세요.",
         ].join("\n") }),
         }),
@@ -460,7 +460,7 @@ export default function IndependentTravelSeries() {
           ? appendResearchTopics(refreshPhuQuocTopics(target.id, trip, target.topics, signals), webTopics, target.id)
           : appendResearchTopics(target.topics, [...buildHawaiiPlaceTopics(trip.region, signals), ...buildAudienceTopicCandidates(trip), ...webTopics], target.id);
       const topics = excludeDeletedTopics(target, qualityCheckedTopics(target.id, trip, refreshed));
-      const saved = save({ ...current, series: current.series.map(item => item.id === id ? { ...item, signals, blogDiscovery:blogDiscovery.some(item=>item.status==="ok")?blogDiscovery:sameContext?item.blogDiscovery??blogDiscovery:blogDiscovery, sources: sources.length ? sources : sameContext ? item.sources : undefined, researchContext: context, topics } : item) });
+      const saved = save({ ...current, series: current.series.map(item => item.id === id ? { ...item, signals, blogDiscovery, sources: sources.length ? sources : sameContext ? item.sources : undefined, researchContext: context, topics } : item) });
       const matched = topics.filter(topic => topic.search).length;
       const verifiedBookings = topics.filter(topic => topic.kind === "예약형" && topic.evidence?.length).length;
       const pending = topics.filter(topic => !topic.search && !topic.evidence?.length).length;
