@@ -13,6 +13,8 @@ import { companions, kinds, travelKindLabel, partyCountLabel, partyName, type Tr
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 import type { BlogDiscovery, TopicReview } from "../travel-series/travel-discovery-quality";
+import { TravelTopicBoard, TravelKeywordExplorer } from "./travel-topic-board";
+import { boardCounts } from "../travel-series/travel-topic-board";
 
 type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; queueBatch?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[]; review?: TopicReview };
 type ProjectTopic = DashboardTopic & { owner: TripDestination };
@@ -29,11 +31,13 @@ type Props = {
   onDeletePlan: (destination: TripDestination) => boolean;
   activityFor: (destination: TripDestination) => string;
   onSaveActivity: (destination: TripDestination, details: string) => boolean;
-  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; tripContext?: string; blogDiscovery?: BlogDiscovery[] };
+  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; tripContext?: string; blogDiscovery?: BlogDiscovery[]; signals?:SearchSignal[]; researching?:boolean };
+  onAddKeyword:(destination:TripDestination,signal:SearchSignal)=>string|undefined;
+  onResearch:(destination:TripDestination)=>void;
 
 };
 
-const tabs = ["개요", "글감", "작성 대기", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
+const tabs = ["개요", "글감", "글감 상태", "작성 대기", "여행 기록", "사진 보관함", "작성 규칙", "성과"] as const;
 type Section = typeof tabs[number];
 const field = "min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
 const secondary = "rounded-xl border border-blue-100 bg-white px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50";
@@ -173,7 +177,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
   </div>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQueued, onAddTopic, onDeleteTopics, onManageSeries, onCreatePlan, hasPlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQueued, onAddTopic, onDeleteTopics, onManageSeries, onCreatePlan, hasPlan, onDeletePlan, activityFor, onSaveActivity, researchFor, onAddKeyword, onResearch }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [created, setCreated] = useState<TripDestination>();
@@ -183,6 +187,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   const trendForm = useRef<HTMLDivElement>(null);
   const [destinationsLoaded,setDestinationsLoaded]=useState(false);
   const [section, setSection] = useState<Section>("개요");
+  const [homeBoard,setHomeBoard]=useState(false);
   const [stage, setStage] = useState<number>();
   const [addStage, setAddStage] = useState<number>();
   const [filterProjectId, setFilterProjectId] = useState("");
@@ -571,6 +576,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           </>}
         </form>
       </Panel></div>}
+      <Panel title="전체 여행지 글감 상태"><div className="flex flex-wrap gap-3 text-sm text-slate-700">{Object.entries(boardCounts(destinations.flatMap(owner=>topicsFor(owner).map(topic=>({...topic,owner}))))).map(([label,count])=><span key={label}>{label} <strong>{count}</strong>편</span>)}</div><button type="button" className={secondary+" mt-3"} onClick={()=>setHomeBoard(v=>!v)}>{homeBoard?"전체 상태 접기":"전체 글감 상태 보기"}</button>{homeBoard&&<div className="mt-3"><TravelTopicBoard topics={destinations.flatMap(owner=>topicsFor(owner).map(topic=>({...topic,owner})))} showRegions onOpen={t=>onWrite(t.owner,t.id)} onQueue={onSetQueued}/></div>}</Panel>
       {Array.from(new Set(destinations.map(item => item.country))).map(name => <section key={name} aria-label={name}>
         <h4 className="mb-2 text-sm font-semibold text-[#665174]">{name}</h4>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -626,6 +632,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
             }}>{countryProject ? "이 국가에 지역 추가" : "하위 지역 추가"}</button>
           </div>
         </Panel>
+        <button type="button" className={primary} onClick={()=>setSection("글감 상태")}>글감 상태 한눈에 보기</button>
         <dl className="grid grid-cols-2 gap-3">
         {[["작성 대기", planned.length], ["발행 완료", published]].map(([label, count]) => <div key={label} className="rounded-2xl border border-[#E9E2EC] bg-white p-4 md:p-6">
             <dt className="text-xs text-[#665174] md:text-sm">{label}</dt><dd className="mt-1 text-2xl font-semibold">{count}편</dd>
@@ -678,6 +685,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
             {item.id === selected.id ? `${item.region} 공통` : item.region}
           </button>)}
         </div>}
+        {visibleProjects.length===1?<div className="mb-4"><TravelKeywordExplorer key={visibleProjects[0].id} signals={research?.signals??[]} topics={topics} canRefresh={hasPlan(visibleProjects[0])} researching={research?.researching} onRefresh={()=>onResearch(visibleProjects[0])} onAdd={signal=>onAddKeyword(visibleProjects[0],signal)}/></div>:<p className="mb-3 text-xs text-slate-600">지역을 선택하면 해당 여행지의 연관 키워드와 재조사를 이용할 수 있어요.</p>}
         {research?.tripContext && <p className="mb-2 text-sm font-medium text-slate-700">입력한 여행 조건 · {research.tripContext}</p>}
         {research?.message && <p className="mb-3 rounded-xl bg-sky-50 p-3 text-sm text-blue-950" role="status">{research.message}</p>}
         {!!research?.blogDiscovery?.length && <details className="mb-3 rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-medium">실제 네이버 블로그 검색 표본 (정확도순, 조회·판매 순위 아님)</summary>{research.blogDiscovery.map(item=><div key={item.query} className="mt-3"><p className="font-medium">{item.query} · {item.checkedAt?new Date(item.checkedAt).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"}):"조회일 미확인"} · {item.status==="ok"?`${item.samples.length}건`:item.status==="empty"?"결과 없음":"연결 실패"}</p>{item.samples.map(sample=><p key={sample.id} className="mt-1 text-xs"><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.rank}. {sample.title}</a> {sample.postDate}</p>)}</div>)}</details>}
@@ -723,6 +731,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           <TopicDetails topic={topic} regionLabel={projects.length > 1 ? topic.owner.region + (topic.owner.id === selected.id ? " 공통" : "") : undefined} />
         </>} />
       </Panel>}
+      {section === "글감 상태" && <Panel title="글감 진행 상태"><TravelTopicBoard key={selected.id} topics={allTopics} showRegions={projects.length>1} onOpen={t=>onWrite(t.owner,t.id)} onQueue={onSetQueued}/></Panel>}
       {section === "작성 대기" && <Panel title={`작성 대기 · ${planned.length}편`}>
         {planned.length === 0 ? <p className="text-sm text-slate-600">글감에서 작성할 글을 선택하고 작성 예정 버튼을 눌러 주세요.</p> :
           <GroupedTopics groups={groupTopics(planned)} showHeadings renderTopic={topic => <>
