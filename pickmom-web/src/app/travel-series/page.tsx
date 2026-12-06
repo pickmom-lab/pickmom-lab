@@ -15,6 +15,7 @@ import { buildVerifiedBookingTopics, buildVerifiedStayComparison } from "./verif
 import { audiencePlanningBrief, buildAudienceSearchSubjects, buildAudienceTopicCandidates } from "./travel-audience-policy";
 import { selectTravelTopicCandidates, travelResearchContext, travelTopicContextKey } from "./travel-topic-quality";
 import { travelTrendBrief } from "./travel-trend-seed";
+import { hasTopicKeyword } from "./travel-topic-board";
 import { buildBlogDiscoveryQueries, normalizeBlogDiscovery, publicQuerySubjects, type BlogDiscovery, type TopicReview } from "./travel-discovery-quality";
 import { benchmarkPlanningBrief, buildFocusedTravelTopics, buildTravelFoundation, focusedSearchSubjects, focusedTopicMinimum, matchesTripExperience } from "./experience-topic-plan";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; queueBatch?: number; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[]; review?: TopicReview };
@@ -411,7 +412,7 @@ export default function IndependentTravelSeries() {
       const [webResult] = await Promise.allSettled([
         fetch("/api/openai/travel-research", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "focused-topics", searchSignals: observed.slice(0,25), blogSamples, query: [
+        body: JSON.stringify({ mode: "focused-topics", searchSignals: observed.slice(0,40), blogSamples, query: [
           destination.scope === "country" ? "국가 전체 여행 " + destination.country + ". 지역별 여행 거점, 교통 동선과 하위 지역별 비교 주제를 조사." : "여행지 " + destination.country + " " + destination.region,
           "기본 원칙: 현재 실제 검색 관심도를 먼저 조사하고 지역 고유의 인기 소재를 자동 발굴. 독자, 숙소, 추가 요청은 선택 사항이며 입력하지 않아도 조사. 직접 방문 경험은 확인된 메모 외에 창작하지 마세요.",
           "추가 요청 또는 직접 경험 메모(확인 전 실제 경험으로 단정하지 않음) " + (trip.details || "미입력. 최신 검색 관심 소재를 자동 발굴."),
@@ -569,6 +570,22 @@ export default function IndependentTravelSeries() {
     return save({ ...current, series }) ? undefined : "브라우저에 저장하지 못했어요. 다시 시도해 주세요.";
   }
 
+  function addKeywordForDestination(destination:TripDestination,signal:SearchSignal){
+    const current=currentWorkspace.current;
+    const entries=current.series.filter(s=>s.destinationId===destination.id);
+    if(hasTopicKeyword(entries.flatMap(s=>s.topics),signal.keyword))return "이미 등록된 키워드예요.";
+    const keyword=signal.keyword.trim().slice(0,150);
+    if(!keyword||!entries.some(s=>s.signals?.some(item=>topicKey(item.keyword)===topicKey(keyword))))return "현재 검색 결과에서 키워드를 확인할 수 없어요.";
+    return addTopicForDestination(destination,{id:crypto.randomUUID(),title:keyword,keyword,search:signal,kind:"정보형",status:"예정",edited:true,note:"실제 검색어에서 선택한 조사 후보. 제목과 글 유형, 지역·독자 적합성 및 공식 근거는 작성 전 확인하세요.",stage:travelStages[inferPreparationStage(keyword)??6]});
+  }
+  function researchExistingDestination(destination:TripDestination){
+    const current=currentWorkspace.current;
+    const entry=current.series.find(s=>s.destinationId===destination.id&&s.trip)??current.series.find(s=>s.destinationId===destination.id);
+    if(!entry||pendingResearch.current.has(entry.id))return;
+    const trip=entry.trip??{region:destination.region,travelers:[],hotel:"",season:"",details:projectActivity(current,destination.id)};
+    if(!entry.trip&&!save({...current,series:current.series.map(s=>s.id===entry.id?{...s,trip}:s)}))return;
+    void researchDestination(destination,entry.id,trip);
+  }
   const edited = topicForm && topicForm !== "new" ? topicForm : undefined;
   const linked = (item: TripDestination) => workspace.series.filter(series => series.destinationId === item.id);
   if (studio) return <main className="min-h-screen bg-[#f1f6fc] px-4 py-6 text-slate-900 sm:px-7 sm:py-10">
@@ -581,10 +598,14 @@ export default function IndependentTravelSeries() {
       onCreatePlan={createDestinationPlan}
       hasPlan={item => currentWorkspace.current.series.some(series => series.destinationId === item.id)}
       onSetQueued={setTopicsQueued}
+      onAddKeyword={addKeywordForDestination}
+      onResearch={researchExistingDestination}
       onDeletePlan={deleteDestinationPlan}
       activityFor={item => projectActivity(workspace, item.id)}
       onSaveActivity={saveProjectActivity}
       researchFor={item => ({
+        signals:linked(item).flatMap(series=>series.signals??[]),
+        researching:linked(item).some(series=>pendingResearch.current.has(series.id)),
         blogDiscovery:linked(item).flatMap(series=>series.blogDiscovery??[]).slice(0,4),
         tripContext: (() => {
           const trip = linked(item).find(entry => entry.trip)?.trip;
