@@ -3,7 +3,7 @@ import type { SearchSignal } from "./travel-topic-evidence";
 
 export type BlogSample = { id:string; query:string; rank:number; title:string; url:string; postDate:string };
 export type BlogDiscovery = { query:string; checkedAt?:string; status:"ok"|"empty"|"unavailable"; samples:BlogSample[] };
-export type TopicReview = { version:1; reason:string; decisionKey:string; blogSampleIds:string[]; blogEvidence?:BlogSample[]; demand:"observed"|"research" };
+export type TopicReview = { version:1; reason:string; decisionKey:string; blogSampleIds:string[]; blogEvidence?:BlogSample[]; contextKey?:string; demand:"observed"|"research" };
 const key=(v:string)=>v.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
 const audiences:Record<string,string>={"아이랑":"아이와 여행","커플":"커플 여행","대가족":"대가족 여행","부모님이랑":"부모님과 여행","성인 3인 이상":"성인 3인 여행"};
 const amount=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)&&v>=0?v:typeof v==="string"&&/^\d+$/.test(v)?Number(v):undefined;
@@ -22,7 +22,7 @@ export function buildBlogDiscoveryQueries(trip:Trip, signals:SearchSignal[], pub
   const noteTokens=trip.details.normalize("NFKC").match(/[\p{L}\p{N}]{2,}/gu)??[];
   const relevant=ranked.find(s=>noteTokens.some(token=>key(token).length>=2&&key(s.keyword).replace(key(region),"").includes(key(token))));
   const audience=trip.travelers.map(member=>audiences[member]).filter(Boolean).join(" ");
-  const basis=[region,hotel||"여행"].filter(Boolean).join(" ");
+  const basis=region+" 여행";
   const scoped=[region,hotel||"",audience,trip.season.trim()].filter(Boolean).join(" ");
   const queries=[basis,scoped!==region?scoped:"",focused.length?[region,focused[0],audience].filter(Boolean).join(" "):relevant?.keyword??"",...ranked.map(s=>s.keyword)];
   const seen=new Set<string>();
