@@ -7,9 +7,6 @@ export const focusedTopicMinimum = 12;
 export const benchmarkBlogIds = ["foxyland96", "mojji486_", "hyoyeol"] as const;
 
 export function benchmarkPlanningBrief(trip: Trip, country: string) {
-  const local = /나트랑|냐짱|깜란|nha\s*trang|cam\s*ranh/i.test(trip.region)
-    ? "나트랑·깜란 검토 제목 101편 중 hyoyeol 56편, mojji486_ 37편, foxyland96 8편. 자주 나온 실제 선택은 시내 0.5박과 깜란 리조트, 객실·조식, 판랑 단독 투어 옵션, 호핑 이용권, 밤비행기 전 이동입니다. 반복된 동일 상품은 묶으세요."
-    : "이 지역의 확인된 제목 표본이 없으면 같은 국가를 다룬 글의 질문 구성만 활용하고, 그마저 부족하면 공통 7단계를 적용하세요.";
   const regionalCounts = benchmarkTitleCounts[trip.region];
   const regionCovered = regionalCounts?.some(count => count >= 3);
   const counts = regionCovered ? regionalCounts : benchmarkTitleCounts[country];
@@ -20,7 +17,7 @@ export function benchmarkPlanningBrief(trip: Trip, country: string) {
     ? "2026-12-05에 끝나는 3년 공개 제목 표본에서 " + (regionCovered ? trip.region : country) +
       " 관련 제목 순서: " + ranked.map(item => item.name + " " + item.count + "편").join(", ") + "."
     : "확보된 지역별 제목 표본 없음.";
-  return "지정 블로그 " + benchmarkBlogIds.join(", ") + "에서 최근 3년의 공개 제목을 찾아 같은 지역의 서로 다른 질문을 우선하고, 이후 같은 국가를 참고하세요. " + coverage + (themes ? " 확인한 제목의 소재: " + themes + "." : "") + " " + local;
+  return "지정 BP 블로그 " + benchmarkBlogIds.join(", ") + "의 기존 집계는 참고 가설입니다. 현재 요청에 제공된 실제 제목 표본 중 benchmarkAuthor가 표시된 항목만 현재 BP 증거로 사용하세요. 표본이 없으면 조사하지 못했다고 구분하세요. " + coverage + (themes ? " 기존 집계에서 도출한 소재 가설: " + themes + "." : "") + " 제목 집계는 조회·예약·판매 성과가 아닙니다. 동일 검색 목적의 여러 제목은 하나의 기사 단위로 묶고, 누락된 지역 대표 소재를 최신 검색과 공식 출처로 확인하세요.";
 }
 
 export function buildTravelFoundation(trip: Trip) {
