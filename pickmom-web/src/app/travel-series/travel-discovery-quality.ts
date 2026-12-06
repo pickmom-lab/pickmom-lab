@@ -72,3 +72,13 @@ export function acceptTopicReviews<T extends ReviewCandidate>(candidates:T[],raw
     return [{...candidate,review:{version:1 as const,reason:item.reason.trim().slice(0,240),decisionKey:item.decisionKey.trim().slice(0,100),blogSampleIds:ids.slice(0,3),demand:matched||ids.length?"observed" as const:"research" as const}}];
   });
 }
+
+/** Query planner returns only short public-facing search subjects, never raw notes. */
+export function publicQuerySubjects(raw:unknown):string[]{
+  if(!raw||typeof raw!=="object"||!("subjects" in raw)||!Array.isArray(raw.subjects))return [];
+  return [...new Set<string>((raw.subjects as unknown[]).flatMap(value=>{
+    if(typeof value!=="string")return [];
+    const v=value.trim();
+    return v.length>=2&&v.length<=40&&/^[\p{L}\p{N} ·()&-]+$/u.test(v)&&!/\d{5,}|전화|연락처|예약번호|여권번호|주소|카드번호/.test(v)?[v]:[];
+  }))].slice(0,2);
+}
