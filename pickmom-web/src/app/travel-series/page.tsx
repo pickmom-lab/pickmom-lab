@@ -165,9 +165,9 @@ function appendResearchTopics(existing: Topic[], discovered: Topic[]) {
       result.push(topic);
     } else {
       const prior = result[index];
-      if (!prior.edited && prior.status !== "완료") result[index] = {
+      if (!prior.edited && !prior.priority && !prior.queueBatch && prior.status !== "완료") result[index] = topic.review ? { ...topic,id:prior.id } : {
         ...prior, search: topic.search ?? prior.search, evidence: topic.evidence?.length ? topic.evidence : prior.evidence,
-        keyword: prior.keyword ?? topic.keyword, review: topic.review ?? prior.review,
+        keyword: prior.keyword ?? topic.keyword,
       };
     }
   }
