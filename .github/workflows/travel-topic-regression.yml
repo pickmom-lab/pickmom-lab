@@ -16,11 +16,26 @@ on:
       - 'pickmom-web/tests/travel-*.browser.mjs'
       - 'pickmom-web/src/app/components/trip-photo-library.ts'
       - '.github/workflows/travel-topic-regression.yml'
+      - 'pickmom-web/package.json'
+      - 'pickmom-web/package-lock.json'
   push:
     branches: [feature/travel-topic-stability-v1, feature/travel-datalab-top500, feature/travel-trend-quick-import]
 permissions:
   contents: read
 jobs:
+  production-dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: pickmom-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check critical production dependency advisories
+        run: npm audit --omit=dev --audit-level=critical
   topic-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 5
