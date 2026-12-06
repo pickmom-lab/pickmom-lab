@@ -156,7 +156,7 @@ function qualityCheckedTopics(seriesId: string, trip: Trip, topics: Topic[]) {
   return [...protectedTopics, ...selectTravelTopicCandidates(trip, topics.filter(topic => !protectedIds.has(topic.id)), protectedTopics)];
 }
 
-function appendResearchTopics(existing: Topic[], discovered: Topic[]) {
+function appendResearchTopics(existing: Topic[], discovered: Topic[], seriesId: string) {
   const result = [...existing];
   for (const topic of discovered) {
     const index = result.findIndex(item => item.id === topic.id || topicKey(item.title) === topicKey(topic.title) ||
@@ -165,7 +165,7 @@ function appendResearchTopics(existing: Topic[], discovered: Topic[]) {
       result.push(topic);
     } else {
       const prior = result[index];
-      if (!prior.edited && !prior.priority && !prior.queueBatch && prior.status !== "완료") result[index] = topic.review ? { ...topic,id:prior.id } : {
+      if (!prior.edited && !prior.priority && !prior.queueBatch && prior.status !== "완료" && localStorage.getItem("pickmom-trip-studio-performance/" + seriesId + "/" + prior.id) === null) result[index] = topic.review ? { ...topic,id:prior.id } : {
         ...prior, search: topic.search ?? prior.search, evidence: topic.evidence?.length ? topic.evidence : prior.evidence,
         keyword: prior.keyword ?? topic.keyword,
       };
@@ -248,7 +248,7 @@ export default function IndependentTravelSeries() {
           ? refreshFocusedTopics(entry.id, trip, entry.topics, [], entry.signals)
           : isPhuQuoc(destination.region)
             ? refreshPhuQuocTopics(entry.id, trip, entry.topics, entry.signals)
-            : appendResearchTopics(entry.topics, [...buildHawaiiPlaceTopics(trip.region, entry.signals), ...buildAudienceTopicCandidates(trip)]).map(classifyLegacyFlight);
+            : appendResearchTopics(entry.topics, [...buildHawaiiPlaceTopics(trip.region, entry.signals), ...buildAudienceTopicCandidates(trip)], entry.id).map(classifyLegacyFlight);
         const topics = excludeDeletedTopics(entry, qualityCheckedTopics(entry.id, trip, refreshed));
         if (JSON.stringify(topics) === JSON.stringify(entry.topics) && trip.routeOrigin === entry.trip.routeOrigin && JSON.stringify(trip.itinerary) === JSON.stringify(entry.trip.itinerary)) return entry;
         changed = true;
@@ -450,8 +450,8 @@ export default function IndependentTravelSeries() {
       const refreshed = focused
         ? refreshFocusedTopics(target.id, trip, target.topics, webTopics, signals, sameContext)
         : isPhuQuoc(destination.region)
-          ? appendResearchTopics(refreshPhuQuocTopics(target.id, trip, target.topics, signals), webTopics)
-          : appendResearchTopics(target.topics, [...buildHawaiiPlaceTopics(trip.region, signals), ...buildAudienceTopicCandidates(trip), ...webTopics]);
+          ? appendResearchTopics(refreshPhuQuocTopics(target.id, trip, target.topics, signals), webTopics, target.id)
+          : appendResearchTopics(target.topics, [...buildHawaiiPlaceTopics(trip.region, signals), ...buildAudienceTopicCandidates(trip), ...webTopics], target.id);
       const topics = excludeDeletedTopics(target, qualityCheckedTopics(target.id, trip, refreshed));
       const saved = save({ ...current, series: current.series.map(item => item.id === id ? { ...item, signals, blogDiscovery:blogDiscovery.some(item=>item.status==="ok")?blogDiscovery:sameContext?item.blogDiscovery??blogDiscovery:blogDiscovery, sources: sources.length ? sources : sameContext ? item.sources : undefined, researchContext: context, topics } : item) });
       const matched = topics.filter(topic => topic.search).length;
