@@ -93,6 +93,7 @@ try{
   assert.equal(personal.series.filter(s=>s.trip?.region==="후쿠오카").length,1);
   assert.ok(before.series.every(s=>personal.series.some(p=>p.id===s.id)),"prior plans must remain");
   await page.getByRole("button",{name:"글감 보기",exact:true}).click();
+  await page.getByText(/연관 키워드 보기 \(\d+개\)/).click();
   const explorer=page.getByRole("region",{name:"연관 키워드 탐색"});
   await explorer.getByText("삿포로 테스트 검색어",{exact:true}).waitFor();
   await explorer.getByRole("textbox",{name:"연관 키워드 검색"}).fill("테스트 검색어");
