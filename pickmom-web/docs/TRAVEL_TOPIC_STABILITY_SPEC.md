@@ -1,5 +1,7 @@
 # PICKMOM TRIP STUDIO — 지속관리형 글감/원고 엔진 개발 명세 v1
 
+> v7 통합 관리: [MASTER_SPEC](MASTER_SPEC.md), [DECISIONS](DECISIONS.md), [FEATURE_MATRIX](FEATURE_MATRIX.md)를 먼저 확인한다. 아래 기준 브랜치 및 당시 미완료 기록은 작성 당시의 이력이며 현재 운영 상태를 뜻하지 않는다. 최신 승인 결정은 해당 변경 범위에만 우선하며 이전 상세 요구사항은 보존한다.
+
 ## 기준과 변경 범위
 - 기준 브랜치: feature/trip-studio-dashboard (9016be48f2d0fc482d009ad06bdba0bd11e33f8d, PR #20). PR #18, #20이 main에 병합되었다고 가정하지 않는다.
 - 기존 여행지 프로젝트, 나트랑 초기 데이터, 여행 일정·사진·객실 정보·자료 조사·발행·성과 UI 및 저장 데이터는 보존한다.
