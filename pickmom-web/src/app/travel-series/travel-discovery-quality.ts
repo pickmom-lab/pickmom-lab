@@ -26,8 +26,8 @@ export function selectBenchmarkAuthors(counts:readonly number[]|undefined){
 export function benchmarkQueries(region:string,counts:readonly number[]|undefined){
   return selectBenchmarkAuthors(counts).map(author=>({author,query:[region.trim(),"여행",author].join(" ")}));
 }
-const travelIntent=/여행|관광|가볼만|추천|호텔|리조트|숙소|객실|풀빌라|조식|수영장|항공|비행|공항|직항|입국|비자|eta|esta|날씨|기온|옷차림|우기|건기|시차|환율|환전|경비|비용|물가|가격|일정|코스|패키지|에어텔|자유여행|투어|입장|예약|렌터카|렌트카|교통|셔틀|픽업|샌딩|맛집|카페|쇼핑|기념품|축제|행사|스노클|골프|마사지|스파|워터파크|크루즈|트레킹|하이킹|해변|휴양|섬이동|준비물|유심|이심|esim|로밍|결제|숙박|여권|체험|신혼|허니문|가족여행|여행자보험|기념일|지도/i;
-const nonTravel=/워홀|워킹홀리데이|유학|이민|부동산|주식|채용|취업|국기|연예인|배우|디시|광고|경기결과|국가대표|연봉|올림픽야구/i;
+const travelIntent=/여행|관광|가볼만|추천|호텔|리조트|숙소|객실|풀빌라|조식|수영장|항공|비행|공항|직항|입국|비자|eta|esta|날씨|기온|옷차림|우기|건기|시차|환율|환전|경비|비용|물가|가격|일정|코스|패키지|에어텔|자유여행|투어|입장|예약|렌터카|렌트카|교통|셔틀|픽업|샌딩|맛집|카페|쇼핑|기념품|축제|행사|스노클|골프|마사지|스파|워터파크|크루즈|트레킹|하이킹|해변|휴양|섬이동|준비물|유심|이심|esim|로밍|결제|숙박|여권|체험|신혼|허니문|가족여행|여행자보험|기념일|지도|오페라하우스|국립공원|전망대|박물관|미술관|동물원|수족관|사원|성당|궁전|케이블카|폭포|등산|해수욕장|야시장|마트|비치|와이너리|돌핀|스노쿨/i;
+const nonTravel=/워홀|워킹홀리데이|유학|이민|부동산|주식|채용|취업|국기|연예인|배우|디시|광고|경기결과|국가대표|연봉|올림픽야구|영화배우|드라마출연|연예뉴스|프로필/i;
 export function relevantTravelSignals(trip:Trip,signals:SearchSignal[],samples:BlogSample[]=[],publicSubjects:string[]=[]){
   const region=key(trip.region),hotel=key(trip.hotel);
   const subjects=publicSubjects.map(key).filter(s=>s.length>=2);
@@ -68,7 +68,7 @@ function safeUrl(value:unknown){
   if(typeof value!=="string"||value.length>600)return "";
   try{const u=new URL(value);return ["http:","https:"].includes(u.protocol)&&!u.username&&!u.password?u.href:"";}catch{return "";}
 }
-export function normalizeBlogDiscovery(query:string,index:number,raw:unknown,benchmark?:{author:string;region:string}):BlogDiscovery {
+export function normalizeBlogDiscovery(query:string,index:number,raw:unknown,benchmark?:{author?:string;region:string;aliases?:readonly string[];hotel?:string}):BlogDiscovery {
   const base={query:query.trim().slice(0,150),checkedAt:new Date().toISOString(),benchmarkAuthor:benchmark?.author,samples:[] as BlogSample[]};
   if(!raw||typeof raw!=="object"||!("items" in raw)||!Array.isArray(raw.items))return {...base,status:"unavailable"};
   const seen=new Set<string>();
@@ -76,7 +76,11 @@ export function normalizeBlogDiscovery(query:string,index:number,raw:unknown,ben
     if(!item||typeof item.title!=="string")return [];
     const title=item.title.replace(/<[^>]*>/g,"").trim().slice(0,180),url=safeUrl(item.link);
     if(!title||!url||seen.has(url))return [];
-    if(benchmark&&(benchmarkAuthorFromUrl(url)!==benchmark.author||!key(benchmark.region)||!key(title).includes(key(benchmark.region))))return [];
+    if(benchmark){
+      if(benchmark.author&&benchmarkAuthorFromUrl(url)!==benchmark.author)return [];
+      const names=[benchmark.region,...(benchmark.aliases??[]),benchmark.hotel??""].map(key).filter(Boolean);
+      if(!names.some(name=>key(title).includes(name))||!travelIntent.test(key(title))||nonTravel.test(key(title)))return [];
+    }
     seen.add(url);
     return [{id:"q"+index+"r"+(i+1),query:base.query,rank:i+1,title,url,benchmarkAuthor:benchmark?.author,postDate:typeof item.postDate==="string"&&/^\d{8}$/.test(item.postDate)?item.postDate:""}];
   });
@@ -98,7 +102,7 @@ export function acceptTopicReviews<T extends ReviewCandidate>(candidates:T[],raw
     const ids=[...new Set<string>((item.blogSampleIds as unknown[]).filter((id):id is string=>typeof id==="string"))];
     if(ids.some(id=>!sampleIds.has(id)))return [];
     const decision=key(item.decisionKey);
-    const article=typeof item.articleKey==="string"?key(item.articleKey):"";
+    const article=typeof item.articleKey==="string"&&item.articleKey.trim().length<=100?key(item.articleKey):"";
     const seriesReviewed=Boolean(article&&item.articleScope==="standalone");
     if(options.requireSeriesReview&&!seriesReviewed)return [];
     if(item.articleScope==="supporting"||!decision||decisions.has(decision)||(article&&articles.has(article)))return [];
