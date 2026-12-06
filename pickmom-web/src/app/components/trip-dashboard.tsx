@@ -14,7 +14,7 @@ import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesF
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
 import type { BlogDiscovery, TopicReview } from "../travel-series/travel-discovery-quality";
 import { TravelTopicBoard, TravelKeywordExplorer } from "./travel-topic-board";
-import { boardCounts } from "../travel-series/travel-topic-board";
+import { boardCounts, primaryRecommendations } from "../travel-series/travel-topic-board";
 
 type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; queueBatch?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[]; review?: TopicReview };
 type ProjectTopic = DashboardTopic & { owner: TripDestination };
@@ -428,6 +428,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
   const allTopics = projects.flatMap(owner => topicsFor(owner).map(topic => ({ ...topic, owner })));
   const topics = filterProjectId ? allTopics.filter(topic => topic.owner.id === filterProjectId) : allTopics;
   const topicGroups = groupTopics(topics, stage);
+  const recommendations=primaryRecommendations(topics);
   const published = projects.reduce((total, item) => total + publishedFor(item), 0);
   const planned = allTopics.filter(topic => topic.status === "작성 예정" || topic.status === "작성 시작");
 
@@ -678,20 +679,22 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         </Panel>
         {projects.length === 1 && <button type="button" className={secondary} onClick={() => { setStage(undefined); setSection("글감"); }}>전체 글감 보기</button>}
       </>}
-      {section === "글감" && <Panel title={`글감 목록 · ${topicGroups.reduce((count, group) => count + group.entries.length, 0)}편`}>
+      {section === "글감" && <Panel title="추천 글감">
         {projects.length > 1 && <div className="mb-4 flex flex-wrap gap-2" aria-label="글감 지역 선택">
           <button className={!filterProjectId ? primary : secondary} onClick={() => { setFilterProjectId(""); setAddStage(undefined); }}>모든 지역</button>
           {projects.map(item => <button key={item.id} className={filterProjectId === item.id ? primary : secondary} onClick={() => { setFilterProjectId(item.id); setAddStage(undefined); }}>
             {item.id === selected.id ? `${item.region} 공통` : item.region}
           </button>)}
         </div>}
-        {visibleProjects.length===1?<div className="mb-4"><TravelKeywordExplorer key={visibleProjects[0].id} signals={research?.signals??[]} topics={topics} canRefresh={hasPlan(visibleProjects[0])} researching={research?.researching} onRefresh={()=>onResearch(visibleProjects[0])} onAdd={signal=>onAddKeyword(visibleProjects[0],signal)}/></div>:<p className="mb-3 text-xs text-slate-600">지역을 선택하면 해당 여행지의 연관 키워드와 재조사를 이용할 수 있어요.</p>}
+        <div className="mb-4 space-y-3"><p className="text-sm text-slate-600">검색 근거와 편집 검수를 통과한 글감 중 먼저 쓸 만한 주제만 추천해요. 근거가 부족하면 억지로 채우지 않습니다.</p>{visibleProjects.length===1&&<button type="button" className={secondary} disabled={!hasPlan(visibleProjects[0])||research?.researching} onClick={()=>onResearch(visibleProjects[0])}>{research?.researching?"조사 중…":"추천 글감 다시 조사"}</button>}{recommendations.length?<ol aria-label="핵심 추천 글감" className="divide-y rounded-xl border border-slate-200">{recommendations.map((topic,index)=><li key={topic.id} className="flex items-start gap-3 p-3"><span className="text-sm font-semibold text-blue-800">{index+1}</span><TopicDetails topic={topic} regionLabel={projects.length>1?topic.owner.region:undefined}/><button type="button" className={secondary+" shrink-0"} onClick={()=>saveQueue([topic.id],true)}>작성 대기 추가</button></li>)}</ol>:<p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">아직 검색 근거가 확인된 추천 글감이 없어요. 조사를 실행하거나 기존 글감을 아래에서 확인할 수 있어요.</p>}{queueMessage&&<p role="status" className="text-sm text-blue-900">{queueMessage}</p>}</div>
+        {visibleProjects.length===1?<details className="mb-4 rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">연관 키워드 보기 ({research?.signals?.length??0}개)</summary><div className="mt-3"><TravelKeywordExplorer key={visibleProjects[0].id} signals={research?.signals??[]} topics={topics} canRefresh={hasPlan(visibleProjects[0])} researching={research?.researching} onRefresh={()=>onResearch(visibleProjects[0])} onAdd={signal=>onAddKeyword(visibleProjects[0],signal)}/></div></details>:<p className="mb-3 text-xs text-slate-600">지역을 선택하면 해당 여행지의 연관 키워드와 재조사를 이용할 수 있어요.</p>}
         {research?.tripContext && <p className="mb-2 text-sm font-medium text-slate-700">입력한 여행 조건 · {research.tripContext}</p>}
         {research?.message && <p className="mb-3 rounded-xl bg-sky-50 p-3 text-sm text-blue-950" role="status">{research.message}</p>}
         {!!research?.blogDiscovery?.length && <details className="mb-3 rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-medium">실제 네이버 블로그 검색 표본 (정확도순, 조회·판매 순위 아님)</summary>{research.blogDiscovery.map(item=><div key={item.query} className="mt-3"><p className="font-medium">{item.query} · {item.checkedAt?new Date(item.checkedAt).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"}):"조회일 미확인"} · {item.status==="ok"?`${item.samples.length}건`:item.status==="empty"?"결과 없음":"연결 실패"}</p>{item.samples.map(sample=><p key={sample.id} className="mt-1 text-xs"><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.rank}. {sample.title}</a> {sample.postDate}</p>)}</div>)}</details>}
         {!!research?.sources.length && <details className="mb-3 text-sm text-blue-800"><summary>웹 조사 출처</summary>
           <ul className="mt-2 space-y-1">{research.sources.map(({ url, title }) => <li key={url}><a className="underline" href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
         </details>}
+        <details className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-medium">전체 글감 및 조사 후보 ({topics.length}편)</summary><div className="mt-3">
         <p className="mb-3 text-sm text-slate-600">글감을 체크한 뒤 작성 예정 버튼을 누르면 작성 대기에 들어가요.</p>
         {queueMessage && <p role="status" className="mb-3 text-sm text-blue-900">{queueMessage}</p>}
         <div className="mb-4 flex flex-wrap gap-2">
@@ -730,6 +733,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           /> : <span aria-hidden="true" className="w-4 shrink-0" />}
           <TopicDetails topic={topic} regionLabel={projects.length > 1 ? topic.owner.region + (topic.owner.id === selected.id ? " 공통" : "") : undefined} />
         </>} />
+        </div></details>
       </Panel>}
       {section === "글감 상태" && <Panel title="글감 진행 상태"><TravelTopicBoard key={selected.id} topics={allTopics} showRegions={projects.length>1} onOpen={t=>onWrite(t.owner,t.id)} onQueue={onSetQueued}/></Panel>}
       {section === "작성 대기" && <Panel title={`작성 대기 · ${planned.length}편`}>
