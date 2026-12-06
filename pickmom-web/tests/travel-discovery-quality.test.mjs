@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {buildBlogDiscoveryQueries,normalizeBlogDiscovery,acceptTopicReviews,publicQuerySubjects} from "../src/app/travel-series/travel-discovery-quality.ts";
+import {buildBlogDiscoveryQueries,normalizeBlogDiscovery,acceptTopicReviews,publicQuerySubjects,benchmarkQueries,benchmarkAuthorFromUrl,relevantTravelSignals} from "../src/app/travel-series/travel-discovery-quality.ts";
 import {selectTravelTopicCandidates,travelTopicContextKey} from "../src/app/travel-series/travel-topic-quality.ts";
 const trip=(region,travelers=[],details="",season="")=>({region,travelers,details,season,hotel:""});
 test("same query strategy adapts across destinations and selected readers without forced activities",()=>{
@@ -68,4 +68,44 @@ test("changing conditions invalidates review without affecting protected work",(
  assert.equal(selectTravelTopicCandidates(original,[candidate]).length,1);
  assert.equal(selectTravelTopicCandidates({...original,details:"스노클링"},[candidate]).length,0);
  assert.equal(selectTravelTopicCandidates({...original,travelers:["아이랑"]},[candidate]).length,0);
+});
+
+test("observed unrelated search signals are removed, named travel terms remain",()=>{
+ const cases=[
+ ["호주",["호주 수도","호주 국기","호주 워홀"],["호주 날씨","호주 환율","호주 패키지"]],
+ ["시드니",["시드니 스위니","시드니 올림픽 야구","시드니 스위니 디시"],["시드니 오페라 하우스","시드니 날씨","시드니 하버 크루즈"]],
+ ["하와이",["하와이안 피자","하와이대저택"],["하와이 시차","하와이 거북이 스노클링"]],
+ ["괌",["괌 부동산"],["괌 PIC 골드패스 여행","괌 돌핀투어"]],
+ ["나트랑",["나트랑 취업"],["나트랑 날씨","나트랑 판랑 사막투어"]]];
+ for(const [region,bad,good] of cases){
+  const signals=[...bad,...good].map(keyword=>({keyword,provider:"google"}));
+  assert.deepEqual(relevantTravelSignals(trip(region),signals).map(s=>s.keyword),good);
+ }
+ assert.deepEqual(relevantTravelSignals(trip("괌"),[]),[]);
+});
+test("BP query uses at most two authors and verifies source author and destination",()=>{
+ assert.deepEqual(benchmarkQueries("나트랑",[8,37,56]).map(q=>q.author),["hyoyeol","mojji486_"]);
+ assert.equal(benchmarkAuthorFromUrl("https://blog.naver.com.evil.test/hyoyeol/1"),"");
+ assert.equal(benchmarkAuthorFromUrl("https://m.blog.naver.com/hyoyeol/1"),"hyoyeol");
+ const result=normalizeBlogDiscovery("괌 여행 hyoyeol",4,{items:[
+ {title:"괌 PIC 골드패스 가족여행",link:"https://blog.naver.com/hyoyeol/1"},
+ {title:"나트랑 마사지",link:"https://blog.naver.com/hyoyeol/2"},
+ {title:"괌 돌핀투어",link:"https://blog.naver.com/other/3"},
+ {title:"괌 여행 준비",link:"https://m.blog.naver.com/hyoyeol/4"}
+ ]},{author:"hyoyeol",region:"괌"});
+ assert.deepEqual(result.samples.map(s=>s.rank),[1,4]);
+ assert.equal(result.samples[0].benchmarkAuthor,"hyoyeol");
+ const aus=normalizeBlogDiscovery("호주 여행 mojji486_",4,{items:[{title:"시드니 하버 디너크루즈",link:"https://blog.naver.com/mojji486_/1"}]},{author:"mojji486_",region:"호주",aliases:["시드니"]});
+ assert.equal(aus.samples.length,1);
+});
+test("standalone article gate rejects supporting detail and duplicates even with different decision keys",()=>{
+ const titles=["호텔 객실","호텔 조식","호텔 수영장","하버 디너크루즈","여행 경비","다른 글"];
+ const candidates=titles.map((title,i)=>({id:"t"+i,title,keyword:title,source:{url:"https://example.com/"+i}}));
+ const review=(i,articleKey,articleScope="standalone")=>({id:"t"+i,accept:true,reason:"test",decisionKey:"decision"+i,articleKey,articleScope,blogSampleIds:[]});
+ const raw={reviews:[review(0,"hotel guide"),review(1,"hotel guide"),review(2,"hotel guide","supporting"),review(3,"cruise"),review(4,"budget"),{id:"t5",accept:true,reason:"test",decisionKey:"old",blogSampleIds:[]}]};
+ const signals=candidates.map(t=>({keyword:t.keyword,provider:"google"}));
+ const accepted=acceptTopicReviews(candidates,raw,signals,[],{requireSeriesReview:true});
+ assert.deepEqual(accepted.map(t=>t.id),["t0","t3","t4"]);
+ assert.ok(accepted.every(t=>t.review.seriesReviewed));
+ assert.deepEqual(acceptTopicReviews(candidates,null,signals,[],{requireSeriesReview:true}),[]);
 });

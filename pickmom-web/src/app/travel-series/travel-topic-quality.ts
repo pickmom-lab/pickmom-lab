@@ -54,13 +54,13 @@ export function measuredMonthlyDemand(topic: Candidate): number | undefined {
 
 /** Exact duplicate control and evidence-first sorting; no fabricated quota fill. */
 export function selectTravelTopicCandidates<T extends Candidate>(trip: Trip, candidates: readonly T[], protectedTopics: readonly Candidate[] = []): T[] {
-  const used = new Set(protectedTopics.flatMap(topic => [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title), topic.review?.decisionKey ? "decision:"+normalize(topic.review.decisionKey) : ""]));
+  const used = new Set(protectedTopics.flatMap(topic => [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title), topic.review?.decisionKey ? "decision:"+normalize(topic.review.decisionKey) : "", topic.review?.articleKey ? "article:"+normalize(topic.review.articleKey) : ""]));
   const contextKey=travelTopicContextKey(trip);
   const eligible = candidates.filter(topic => matchesTravelAudience(trip, topic) && (!topic.id.startsWith("evidence-web-") || topic.review?.version===1) && (!topic.review?.contextKey||topic.review.contextKey===contextKey));
-  const reviewRank=(topic:Candidate)=>topic.review?.demand==="observed"?2:topic.review?.version===1?1:0;
-  const ranked = [...eligible].sort((a, b) => reviewRank(b)-reviewRank(a) || travelTopicEvidenceLevel(b) - travelTopicEvidenceLevel(a) || (measuredMonthlyDemand(b) ?? -1) - (measuredMonthlyDemand(a) ?? -1));
+  const reviewRank=(topic:Candidate)=>topic.review?.seriesReviewed===true?(topic.review.demand==="observed"?4:3):topic.review?.version===1?1:0;
+  const ranked = [...eligible].sort((a, b) => reviewRank(b)-reviewRank(a) || (a.review?.editorialRank??999)-(b.review?.editorialRank??999) || travelTopicEvidenceLevel(b) - travelTopicEvidenceLevel(a) || (measuredMonthlyDemand(b) ?? -1) - (measuredMonthlyDemand(a) ?? -1));
   return ranked.filter(topic => {
-    const keys = [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title), topic.review?.decisionKey ? "decision:"+normalize(topic.review.decisionKey) : ""].filter(Boolean);
+    const keys = [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title), topic.review?.decisionKey ? "decision:"+normalize(topic.review.decisionKey) : "", topic.review?.articleKey&&topic.review.seriesReviewed ? "article:"+normalize(topic.review.articleKey) : ""].filter(Boolean);
     if (!keys.length || !normalize(topic.title) || keys.some(key => used.has(key))) return false;
     keys.forEach(key => used.add(key));
     return true;

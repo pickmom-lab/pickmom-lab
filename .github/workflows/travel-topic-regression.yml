@@ -19,7 +19,7 @@ on:
       - 'pickmom-web/package.json'
       - 'pickmom-web/package-lock.json'
   push:
-    branches: [feature/travel-topic-stability-v1, feature/travel-datalab-top500, feature/travel-trend-quick-import]
+    branches: [feature/travel-topic-stability-v1, feature/travel-datalab-top500, feature/travel-trend-quick-import, feature/travel-series-editorial-quality]
 permissions:
   contents: read
 jobs:

@@ -1,9 +1,11 @@
 import type { Kind } from "./travel-plan";
 
 export type TopicSource = { url: string; title: string };
+export type ShoppingStatus = "ok" | "empty" | "not-configured" | "unavailable";
 export type SearchSignal = {
   keyword: string;
-  provider: "google" | "naver";
+  provider: "google" | "naver" | "naver-shopping";
+  market?: "inbound";
   pc?: number | string;
   mobile?: number | string;
 };
@@ -61,6 +63,11 @@ export function topicIntent(value: string): Intent | undefined {
 export function inferPreparationStage(title: string, keyword?: string) {
   const text = title + " " + (keyword ?? "");
   if (/여행지\s*(?:선택|고르기|비교)|(?:어느\s*섬|어느\s*지역)|어디가\s*좋|갈지.*갈지/.test(text)) return 0;
+  if (/\b(itinerary|travel budget)\b/i.test(text)) return 1;
+  if (/\b(flights?|airfare)\b/i.test(text)) return 2;
+  if (/\b(where to stay|hotels?|accommodation)\b/i.test(text)) return 3;
+  if (/\b(airport transfer|train pass|transport|subway)\b/i.test(text)) return 6;
+  if (/\b(things to do|day tours?|attractions?|tickets?)\b/i.test(text)) return 4;
   if (/여행\s*예산|경비|숙박일.*배분|여행\s*시기|며칠|[1-9]\s*박\s*[1-9]\s*일/.test(text)) return 1;
   if (/항공권|직항|발권|공항\s*환승|수하물\s*연결/.test(text)) return 2;
   if (/준비물|출발\s*전|여행자\s*보험|여권|이심|eSIM|옷차림/i.test(text)) return 5;

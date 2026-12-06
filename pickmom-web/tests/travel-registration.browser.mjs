@@ -10,11 +10,11 @@ page.on("pageerror",err=>errors.push(err.message));
 await context.route("**/api/travel-keywords?**",async route=>{
   searchCalls++;
   const region=new URL(route.request().url()).searchParams.get("region");
-  await route.fulfill({json:{signals:[{keyword:region+" 테스트 검색어",provider:"naver",pc:100,mobile:200},{keyword:region+" 테스트 제안",provider:"google"}]}});
+  await route.fulfill({json:{signals:[{keyword:region+" 테스트 여행 검색어",provider:"naver",pc:100,mobile:200},{keyword:region+" 테스트 여행 제안",provider:"google"}]}});
 });
 await context.route("**/api/openai/travel-research",async route=>{
   researchCalls++;
-  await route.fulfill({json:{sources:[],topics:[]}});
+  await route.fulfill({status:503,json:{error:"mock missing OpenAI key"}});
 });
 await context.route("**/api/**",async route=>{
   const url=route.request().url();
@@ -93,15 +93,16 @@ try{
   assert.equal(personal.series.filter(s=>s.trip?.region==="후쿠오카").length,1);
   assert.ok(before.series.every(s=>personal.series.some(p=>p.id===s.id)),"prior plans must remain");
   await page.getByRole("button",{name:"글감 보기",exact:true}).click();
+  await page.getByText(/AI 추천 생성 실패.*OpenAI API 키/).waitFor();
   await page.getByText(/연관 키워드 보기 \(\d+개\)/).click();
   const explorer=page.getByRole("region",{name:"연관 키워드 탐색"});
-  await explorer.getByText("삿포로 테스트 검색어",{exact:true}).waitFor();
-  await explorer.getByRole("textbox",{name:"연관 키워드 검색"}).fill("테스트 검색어");
+  await explorer.getByText("삿포로 테스트 여행 검색어",{exact:true}).waitFor();
+  await explorer.getByRole("textbox",{name:"연관 키워드 검색"}).fill("테스트 여행 검색어");
   await explorer.getByRole("button",{name:"+ 글감 추가",exact:true}).click();
   await explorer.getByRole("button",{name:"등록됨",exact:true}).waitFor();
   await page.getByRole("button",{name:"글감 상태",exact:true}).click();
   const board=page.getByRole("region",{name:"글감 진행 상태"});
-  await board.getByRole("textbox",{name:"글감 제목 또는 키워드 검색"}).fill("테스트 검색어");
+  await board.getByRole("textbox",{name:"글감 제목 또는 키워드 검색"}).fill("테스트 여행 검색어");
   await board.getByRole("button",{name:"작성 대기에 추가",exact:true}).click();
   await board.getByRole("button",{name:"대기에서 빼기",exact:true}).waitFor();
   await page.getByRole("button",{name:"사진 보관함",exact:true}).click();
@@ -114,7 +115,7 @@ try{
   await page.getByText(/후쿠오카.*삿포로.*나트랑/).waitFor();
   await page.getByRole("button",{name:"전체 글감 상태 보기",exact:true}).click();
   const global=page.getByRole("region",{name:"글감 진행 상태"});
-  await global.getByRole("textbox",{name:"글감 제목 또는 키워드 검색"}).fill("삿포로 테스트 검색어");
+  await global.getByRole("textbox",{name:"글감 제목 또는 키워드 검색"}).fill("삿포로 테스트 여행 검색어");
   await global.getByRole("button",{name:"대기에서 빼기",exact:true}).waitFor();
   assert.ok(searchCalls>=2&&researchCalls>=2,"both routes must attempt research after confirmation");
   assert.deepEqual(errors,[]);
