@@ -12,8 +12,9 @@ import { TemplateSettings } from "./travel-template";
 import { companions, kinds, travelKindLabel, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
 import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
+import type { BlogDiscovery, TopicReview } from "../travel-series/travel-discovery-quality";
 
-type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; queueBatch?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[] };
+type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; queueBatch?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[]; review?: TopicReview };
 type ProjectTopic = DashboardTopic & { owner: TripDestination };
 type Props = {
   topicsFor: (destination: TripDestination) => DashboardTopic[];
@@ -28,7 +29,7 @@ type Props = {
   onDeletePlan: (destination: TripDestination) => boolean;
   activityFor: (destination: TripDestination) => string;
   onSaveActivity: (destination: TripDestination, details: string) => boolean;
-  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; tripContext?: string };
+  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; tripContext?: string; blogDiscovery?: BlogDiscovery[] };
 
 };
 
@@ -79,6 +80,7 @@ function StageTopics({ topics, showRegion, onOpen }: {
         {showRegion && <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${travelStyle(topic.owner.region).chip}`}>{topic.owner.region}</span>}
         <button type="button" className="text-left text-sm font-medium leading-6 text-slate-900 hover:underline focus-visible:underline" onClick={() => onOpen(topic.owner, topic.id)}>{topic.title}</button>
       </div>
+      <p className="mt-1 text-xs text-slate-600">{topic.review?.demand==="observed"?"검색 근거·편집 검수 통과":topic.review?"출처 기반 추가 조사 후보":"기존 글감 · 검색 적합성 별도 확인"}</p>
       {topic.search ? <p className="mt-1 text-xs leading-5 text-slate-600">{topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}</p>
         : topic.keyword && topic.keyword !== topic.title ? <p className="mt-1 text-xs leading-5 text-slate-600">기획 키워드 · {topic.keyword}</p>
         : null}
@@ -160,6 +162,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
       <span>{travelKindLabel(topic.kind)}{topic.status === "아이디어" ? "" : " · " + topic.status}</span>
     </div>
     <p className="mt-1 text-sm font-medium">{topic.title}</p>
+    <p className="mt-1 text-xs text-slate-600">{topic.review?.demand==="observed"?"검색 근거·편집 검수 통과":topic.review?"출처 기반 추가 조사 후보":"기존 글감 · 검색 적합성 별도 확인"}{topic.review&&` · ${topic.review.reason}`}</p>
     {topic.search ? <p className="mt-1 text-xs text-slate-600">
       {topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}
       {topic.search.provider === "naver" && (topic.search.pc !== undefined || topic.search.mobile !== undefined) &&
@@ -676,6 +679,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         </div>}
         {research?.tripContext && <p className="mb-2 text-sm font-medium text-slate-700">입력한 여행 조건 · {research.tripContext}</p>}
         {research?.message && <p className="mb-3 rounded-xl bg-sky-50 p-3 text-sm text-blue-950" role="status">{research.message}</p>}
+        {!!research?.blogDiscovery?.length && <details className="mb-3 rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-medium">실제 네이버 블로그 검색 표본 (정확도순, 조회·판매 순위 아님)</summary>{research.blogDiscovery.map(item=><div key={item.query} className="mt-3"><p className="font-medium">{item.query} · {item.status==="ok"?`${item.samples.length}건`:item.status==="empty"?"결과 없음":"연결 실패"}</p>{item.samples.map(sample=><p key={sample.id} className="mt-1 text-xs"><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.rank}. {sample.title}</a> {sample.postDate}</p>)}</div>)}</details>}
         {!!research?.sources.length && <details className="mb-3 text-sm text-blue-800"><summary>웹 조사 출처</summary>
           <ul className="mt-2 space-y-1">{research.sources.map(({ url, title }) => <li key={url}><a className="underline" href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
         </details>}
