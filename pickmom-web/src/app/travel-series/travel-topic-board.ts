@@ -15,7 +15,7 @@ export function monthlySearch(signal?:SearchSignal){
 export function boardState(topic:BoardTopic):Exclude<BoardState,"전체">{
   if(topic.status==="발행 완료")return "발행 표시";
   if(topic.status==="작성 예정"||topic.status==="작성 시작")return "작성 대기";
-  return topic.review?.version===1&&topic.review.demand==="observed"?"추천 글감":"조사 후보";
+  return topic.review?.version===1&&topic.review.demand==="observed"&&topic.review.seriesReviewed===true&&Boolean(topic.review.articleKey?.trim())?"추천 글감":"조사 후보";
 }
 export function uniqueBoardTopics<T extends BoardTopic>(topics:readonly T[]):T[]{
   return [...new Map(topics.map(t=>[t.id,t])).values()];
@@ -30,12 +30,14 @@ export function filterBoardTopics<T extends BoardTopic>(topics:readonly T[],stat
     if(sort==="제목 순")return a.title.localeCompare(b.title,"ko");
     if(sort==="검색량 순")return (monthlySearch(b.search)??-1)-(monthlySearch(a.search)??-1);
     const score=(t:T)=>boardState(t)==="추천 글감"?3:boardState(t)==="작성 대기"?2:boardState(t)==="조사 후보"?1:0;
-    return score(b)-score(a)||(monthlySearch(b.search)??-1)-(monthlySearch(a.search)??-1);
+    return score(b)-score(a)||(a.review?.editorialRank??999)-(b.review?.editorialRank??999)||(monthlySearch(b.search)??-1)-(monthlySearch(a.search)??-1);
   });
 }
 export const primaryRecommendationLimit=8;
 export function primaryRecommendations<T extends BoardTopic>(topics:readonly T[]):T[]{
-  return uniqueBoardTopics(topics).filter(t=>boardState(t)==="추천 글감").sort((a,b)=>(a.review?.editorialRank??999)-(b.review?.editorialRank??999)||(monthlySearch(b.search)??-1)-(monthlySearch(a.search)??-1)).slice(0,primaryRecommendationLimit);
+  const ranked=uniqueBoardTopics(topics).filter(t=>boardState(t)==="추천 글감").sort((a,b)=>(a.review?.editorialRank??999)-(b.review?.editorialRank??999)||(monthlySearch(b.search)??-1)-(monthlySearch(a.search)??-1));
+  const used=new Set(topics.filter(t=>boardState(t)==="작성 대기"||boardState(t)==="발행 표시").flatMap(t=>t.review?.articleKey?[t.owner.id+"/"+boardKey(t.review.articleKey)]:[]));
+  return ranked.filter(t=>{const article=t.owner.id+"/"+boardKey(t.review!.articleKey!);if(used.has(article))return false;used.add(article);return true;}).slice(0,primaryRecommendationLimit);
 }
 export function uniqueSearchSignals(signals:readonly SearchSignal[]){
   const seen=new Map<string,SearchSignal>();
