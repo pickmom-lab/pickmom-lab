@@ -33,20 +33,21 @@ export function relevantTravelSignals(trip:Trip,signals:SearchSignal[],samples:B
   const subjects=publicSubjects.map(key).filter(s=>s.length>=2);
   const titles=samples.filter(s=>region&&key(s.title).includes(region)||hotel&&key(s.title).includes(hotel)).map(s=>key(s.title));
   return signals.filter(s=>{
+    if (s.market === "inbound") return Boolean(s.keyword.trim());
     const value=key(s.keyword);
     if(!value||!((region&&value.includes(region))||(hotel&&value.includes(hotel))))return false;
     const rest=region?value.replace(region,""):value;
     if(rest.length<2)return false;
     const explicit=subjects.some(subject=>rest.includes(subject));
     if(nonTravel.test(rest)&&!explicit)return false;
-    return explicit||travelIntent.test(rest)||titles.some(title=>title.includes(rest));
+    return s.provider==="naver-shopping"||explicit||travelIntent.test(rest)||titles.some(title=>title.includes(rest));
   });
 }
 export function buildBlogDiscoveryQueries(trip:Trip, signals:SearchSignal[], publicSubjects:string[]=[]):string[]{
   const region=trip.region.trim().slice(0,60);
   if(!region)return [];
   const hotel=trip.hotel.trim().slice(0,100);
-  const ranked=relevantTravelSignals(trip,signals,[],publicSubjects).sort((a,b)=>exactDemand(b)-exactDemand(a));
+  const ranked=relevantTravelSignals(trip,signals.filter(signal=>!signal.market&&signal.provider!=="naver-shopping"),[],publicSubjects).sort((a,b)=>exactDemand(b)-exactDemand(a));
   // Never transmit a raw free-form personal note to the blog-search API.
   // The full note remains the web-research context; only public search terms are used here.
   const focused=publicSubjects.map(s=>s.trim().slice(0,40)).filter(Boolean);
@@ -106,7 +107,7 @@ export function acceptTopicReviews<T extends ReviewCandidate>(candidates:T[],raw
     const seriesReviewed=Boolean(article&&item.articleScope==="standalone");
     if(options.requireSeriesReview&&!seriesReviewed)return [];
     if(item.articleScope==="supporting"||!decision||decisions.has(decision)||(article&&articles.has(article)))return [];
-    const matched=signals.some(s=>key(s.keyword)===key(candidate.keyword));
+    const matched=signals.some(s=>s.provider!=="naver-shopping"&&key(s.keyword)===key(candidate.keyword));
     seenIds.add(item.id);decisions.add(decision);if(article)articles.add(article);
     return [{...candidate,review:{version:1 as const,reason:item.reason.trim().slice(0,240),decisionKey:item.decisionKey.trim().slice(0,100),editorialRank:decisions.size,articleKey:seriesReviewed?item.articleKey.trim().slice(0,100):undefined,seriesReviewed,blogSampleIds:ids.slice(0,3),blogEvidence:ids.slice(0,2).flatMap(id=>samples.filter(s=>s.id===id)),demand:matched||ids.length?"observed" as const:"research" as const}}];
   });

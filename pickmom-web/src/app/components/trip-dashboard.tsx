@@ -11,10 +11,10 @@ import { trendForDestination, type TravelTrendSeed } from "../travel-series/trav
 import { TemplateSettings } from "./travel-template";
 import { companions, kinds, travelKindLabel, partyCountLabel, partyName, type Trip, type Companion, type Kind } from "../travel-series/travel-plan";
 import { countryForWholeProject, countryOptions, knownCountriesForRegion, notesForTripStop, parseTripRoute, splitTripRegions, suggestedRegions } from "./trip-geography";
-import type { SearchSignal, TopicSource } from "../travel-series/travel-topic-evidence";
+import type { SearchSignal, ShoppingStatus, TopicSource } from "../travel-series/travel-topic-evidence";
 import type { BlogDiscovery, TopicReview } from "../travel-series/travel-discovery-quality";
 import { TravelTopicBoard, TravelKeywordExplorer } from "./travel-topic-board";
-import { boardCounts, primaryRecommendations } from "../travel-series/travel-topic-board";
+import { searchSignalLabel, boardCounts, primaryRecommendations } from "../travel-series/travel-topic-board";
 
 type DashboardTopic = { id: string; title: string; kind: Kind; status: string; stage?: number; queueBatch?: number; intent: string; reviewFocus?: string; keyword?: string; search?: SearchSignal; evidence?: TopicSource[]; review?: TopicReview };
 type ProjectTopic = DashboardTopic & { owner: TripDestination };
@@ -31,7 +31,7 @@ type Props = {
   onDeletePlan: (destination: TripDestination) => boolean;
   activityFor: (destination: TripDestination) => string;
   onSaveActivity: (destination: TripDestination, details: string) => boolean;
-  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; tripContext?: string; blogDiscovery?: BlogDiscovery[]; signals?:SearchSignal[]; researching?:boolean };
+  researchFor: (destination: TripDestination) => { message?: string; sources: TopicSource[]; tripContext?: string; blogDiscovery?: BlogDiscovery[]; signals?:SearchSignal[]; shoppingStatus?: ShoppingStatus; researching?:boolean };
   onAddKeyword:(destination:TripDestination,signal:SearchSignal)=>string|undefined;
   onResearch:(destination:TripDestination)=>void;
 
@@ -85,7 +85,7 @@ function StageTopics({ topics, showRegion, onOpen }: {
         <button type="button" className="text-left text-sm font-medium leading-6 text-slate-900 hover:underline focus-visible:underline" onClick={() => onOpen(topic.owner, topic.id)}>{topic.title}</button>
       </div>
       <p className="mt-1 text-xs text-slate-600">{topic.review?.seriesReviewed&&topic.review.demand==="observed"?"검색 근거·시리즈 검수 통과":topic.review?.seriesReviewed?"출처 기반 추가 조사 후보":topic.review?"이전 검수 · 시리즈 재검수 필요":"기존 글감 · 검색 적합성 별도 확인"}</p>
-      {topic.search ? <p className="mt-1 text-xs leading-5 text-slate-600">{topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}</p>
+      {topic.search ? <p className="mt-1 text-xs leading-5 text-slate-600">{searchSignalLabel(topic.search)} · {topic.search.keyword}</p>
         : topic.keyword && topic.keyword !== topic.title ? <p className="mt-1 text-xs leading-5 text-slate-600">기획 키워드 · {topic.keyword}</p>
         : null}
     </li>)}
@@ -169,7 +169,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
     <p className="mt-1 text-xs text-slate-600">{topic.review?.seriesReviewed&&topic.review.demand==="observed"?"검색 근거·시리즈 검수 통과":topic.review?.seriesReviewed?"출처 기반 추가 조사 후보":topic.review?"이전 검수 · 시리즈 재검수 필요":"기존 글감 · 검색 적합성 별도 확인"}{topic.review&&` · ${topic.review.reason}`}</p>
     {!!topic.review?.blogEvidence?.length&&<details className="mt-1 text-xs text-slate-600"><summary>참고 검색 결과</summary>{topic.review.blogEvidence.map(sample=><p key={sample.url}><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.title}</a> · {sample.query} 정확도순 {sample.rank}위 표본</p>)}</details>}
     {topic.search ? <p className="mt-1 text-xs text-slate-600">
-      {topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}
+      {searchSignalLabel(topic.search)} · {topic.search.keyword}
       {topic.search.provider === "naver" && (topic.search.pc !== undefined || topic.search.mobile !== undefined) &&
         <span className="block">월간 검색 · PC {topic.search.pc ?? "미확인"} / 모바일 {topic.search.mobile ?? "미확인"}</span>}
     </p> : topic.keyword && topic.keyword !== topic.title ? <p className="mt-1 text-xs text-slate-600">기획 키워드 · {topic.keyword}</p> : null}
@@ -687,7 +687,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
           </button>)}
         </div>}
         <div className="mb-4 space-y-3"><p className="text-sm text-slate-600">검색 근거와 편집 검수를 통과한 글감 중 먼저 쓸 만한 주제만 추천해요. 근거가 부족하면 억지로 채우지 않습니다.</p>{visibleProjects.length===1&&<button type="button" className={secondary} disabled={!hasPlan(visibleProjects[0])||research?.researching} onClick={()=>onResearch(visibleProjects[0])}>{research?.researching?"조사 중…":"추천 글감 다시 조사"}</button>}{recommendations.length?<ol aria-label="핵심 추천 글감" className="divide-y rounded-xl border border-slate-200">{recommendations.map((topic,index)=><li key={topic.id} className="flex items-start gap-3 p-3"><span className="text-sm font-semibold text-blue-800">{index+1}</span><TopicDetails topic={topic} regionLabel={projects.length>1?topic.owner.region:undefined}/><button type="button" className={secondary+" shrink-0"} onClick={()=>saveQueue([topic.id],true)}>작성 대기 추가</button></li>)}</ol>:<p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">아직 검색 근거가 확인된 추천 글감이 없어요. 조사를 실행하거나 기존 글감을 아래에서 확인할 수 있어요.</p>}{queueMessage&&<p role="status" className="text-sm text-blue-900">{queueMessage}</p>}</div>
-        {visibleProjects.length===1?<details className="mb-4 rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">연관 키워드 보기 ({research?.signals?.length??0}개)</summary><div className="mt-3"><TravelKeywordExplorer key={visibleProjects[0].id} signals={research?.signals??[]} topics={topics} canRefresh={hasPlan(visibleProjects[0])} researching={research?.researching} onRefresh={()=>onResearch(visibleProjects[0])} onAdd={signal=>onAddKeyword(visibleProjects[0],signal)}/></div></details>:<p className="mb-3 text-xs text-slate-600">지역을 선택하면 해당 여행지의 연관 키워드와 재조사를 이용할 수 있어요.</p>}
+        {visibleProjects.length===1?<details className="mb-4 rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">연관 키워드 보기 ({research?.signals?.length??0}개)</summary><div className="mt-3"><TravelKeywordExplorer key={visibleProjects[0].id} signals={research?.signals??[]} shoppingStatus={research?.shoppingStatus} topics={topics} canRefresh={hasPlan(visibleProjects[0])} researching={research?.researching} onRefresh={()=>onResearch(visibleProjects[0])} onAdd={signal=>onAddKeyword(visibleProjects[0],signal)}/></div></details>:<p className="mb-3 text-xs text-slate-600">지역을 선택하면 해당 여행지의 연관 키워드와 재조사를 이용할 수 있어요.</p>}
         {research?.tripContext && <p className="mb-2 text-sm font-medium text-slate-700">입력한 여행 조건 · {research.tripContext}</p>}
         {research?.message && <p className="mb-3 rounded-xl bg-sky-50 p-3 text-sm text-blue-950" role="status">{research.message}</p>}
         {!!research?.blogDiscovery?.length && <details className="mb-3 rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-medium">실제 네이버 블로그 · 지정 BP 검색 표본 (정확도순, 조회·판매 순위 아님)</summary>{research.blogDiscovery.map(item=><div key={item.query} className="mt-3"><p className="font-medium">{item.benchmarkAuthor?`지정 BP ${item.benchmarkAuthor} · `:"일반 검색 · "}{item.query} · {item.checkedAt?new Date(item.checkedAt).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"}):"조회일 미확인"} · {item.status==="ok"?`${item.samples.length}건`:item.status==="empty"?"결과 없음":"연결 실패"}</p>{item.samples.map(sample=><p key={sample.id} className="mt-1 text-xs"><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.rank}. {sample.title}</a> {sample.postDate}</p>)}</div>)}</details>}

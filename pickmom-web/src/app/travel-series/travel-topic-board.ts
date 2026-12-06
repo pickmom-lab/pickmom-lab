@@ -6,6 +6,11 @@ export type BoardState=typeof boardStates[number];
 export const boardSorts=["추천 우선","검색량 순","제목 순"] as const;
 export type BoardSort=typeof boardSorts[number];
 export const boardKey=(v:string)=>v.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+export function searchSignalLabel(signal: SearchSignal) {
+  if (signal.provider === "naver-shopping") return "네이버 쇼핑 클릭 신호";
+  if (signal.provider === "naver") return "네이버 검색광고 연관검색어";
+  return signal.market === "inbound" ? "Google 영어권 방한 검색 제안" : "Google 여행 검색 제안";
+}
 export function monthlySearch(signal?:SearchSignal){
   const count=(n:unknown)=>typeof n==="number"&&Number.isFinite(n)&&n>=0?n:typeof n==="string"&&/^\d+$/.test(n)?Number(n):undefined;
   if(signal?.provider!=="naver")return undefined;
