@@ -24,6 +24,7 @@ type Props = {
   onDeleteTopics: (ids: string[]) => boolean;
   onManageSeries: () => void;
   onCreatePlan: (destination: TripDestination, trip: Trip, linkedGroup?: boolean) => boolean;
+  hasPlan: (destination: TripDestination) => boolean;
   onDeletePlan: (destination: TripDestination) => boolean;
   activityFor: (destination: TripDestination) => string;
   onSaveActivity: (destination: TripDestination, details: string) => boolean;
@@ -168,7 +169,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
   </div>;
 }
 
-export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQueued, onAddTopic, onDeleteTopics, onManageSeries, onCreatePlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
+export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQueued, onAddTopic, onDeleteTopics, onManageSeries, onCreatePlan, hasPlan, onDeletePlan, activityFor, onSaveActivity, researchFor }: Props) {
   const [destinations, setDestinations] = useState([nhaTrang]);
   const [selected, setSelected] = useState<TripDestination>();
   const [created, setCreated] = useState<TripDestination>();
@@ -245,7 +246,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
 
   function selectTrendDestination(market: string, place: string, trend?: TravelTrendSeed) {
         if(savingRef.current||!destinationsLoaded)return false;
-        if(adding&&(details.trim()||photoDrafts.length)&&!window.confirm("작성 중인 메모와 첨부 사진 선택을 취소하고 다른 여행지를 선택할까요?"))return false;
+        if(adding&&(details.trim()||photoDrafts.length||hotel||traveler||travelMonth)&&!window.confirm("작성 중인 메모와 첨부 사진 선택을 취소하고 다른 여행지를 선택할까요?"))return false;
         const existing = destinations.find(item => isRegisteredTravelCity({country:market,region:place},[item]));
         if (existing) { open(existing); return true; }
         setCreated(undefined); setCreatedAreas([]); setParentDraft(undefined);
@@ -365,7 +366,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
       const latest=await listDestinations();
       setDestinations(latest);
       let destination = latest.find(item => item.id === id || (trendSeed && isRegisteredTravelCity({country:resolvedCountry,region:regionName},[item])));
-      if(trendSeed&&destination&&topicsFor(destination).length){
+      if(trendSeed&&destination&&hasPlan(destination)){
         setError("이미 등록된 여행지입니다. 기존 프로젝트에서 경험과 사진을 추가해 주세요.");
         return;
       }
@@ -511,7 +512,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
       </section>}
       {adding && <div ref={trendForm} className="scroll-mt-4"><Panel title={parentDraft ? parentDraft.region + " 하위 여행지 추가" : trendSeed ? trendSeed.region + " 여행지 추가" : "새 여행지"}>
         <form className="space-y-4" onSubmit={event => event.preventDefault()}>
-          {trendSeed&&<div className="rounded-xl border border-blue-100 p-3 space-y-2"><p className="font-semibold">{trendSeed.country} · {trendSeed.region}</p><p className="text-xs text-slate-600">그냥 검색 수요로 기획하거나, 직접 경험과 사진을 추가한 다음 시작하세요.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={saving||quickExperience} className={primary} onClick={()=>void add()}>{saving?"등록 중…":"검색 기반 글감 만들기"}</button><button type="button" disabled={saving} className={secondary} onClick={()=>{if(!quickExperience){setQuickExperience(true);return;}if((details.trim()||photoDrafts.length||hotel||traveler||travelMonth)&&!window.confirm("추가 입력을 지우고 검색 기반 기획으로 돌아갈까요?"))return;setDetails("");setPhotoDrafts([]);setHotel("");setTraveler(undefined);setTravelMonth("");setAreaHotels({});setQuickExperience(false);}}>{quickExperience?"검색 기반으로 돌아가기":"경험·사진·추가 요청"}</button><button type="button" disabled={saving} className={secondary} onClick={()=>{if((details.trim()||photoDrafts.length)&&!window.confirm("입력한 메모와 사진 선택을 취소할까요?"))return;setAdding(false);setTrendSeed(undefined);setQuickExperience(false);setPhotoDrafts([]);setDetails("");}}>취소</button></div></div>}
+          {trendSeed&&<div className="rounded-xl border border-blue-100 p-3 space-y-2"><p className="font-semibold">{trendSeed.country} · {trendSeed.region}</p><p className="text-xs text-slate-600">그냥 검색 수요로 기획하거나, 직접 경험과 사진을 추가한 다음 시작하세요.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={saving||!destinationsLoaded||quickExperience} className={primary} onClick={()=>void add()}>{saving?"등록 중…":"검색 기반 글감 만들기"}</button><button type="button" disabled={saving} className={secondary} onClick={()=>{if(!quickExperience){setQuickExperience(true);return;}if((details.trim()||photoDrafts.length||hotel||traveler||travelMonth)&&!window.confirm("추가 입력을 지우고 검색 기반 기획으로 돌아갈까요?"))return;setDetails("");setPhotoDrafts([]);setHotel("");setTraveler(undefined);setTravelMonth("");setAreaHotels({});setQuickExperience(false);}}>{quickExperience?"검색 기반으로 돌아가기":"경험·사진·추가 요청"}</button><button type="button" disabled={saving} className={secondary} onClick={()=>{if((details.trim()||photoDrafts.length)&&!window.confirm("입력한 메모와 사진 선택을 취소할까요?"))return;setAdding(false);setTrendSeed(undefined);setQuickExperience(false);setPhotoDrafts([]);setDetails("");}}>취소</button></div></div>}
           {(!trendSeed||quickExperience)&&<>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm">{parentDraft ? "하위 지역" : "국가 또는 지역"}<input className={field} required disabled={saving} list="studio-regions" value={region} maxLength={140} onChange={event => {
