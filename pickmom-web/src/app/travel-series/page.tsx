@@ -15,7 +15,7 @@ import { buildVerifiedBookingTopics, buildVerifiedStayComparison } from "./verif
 import { audiencePlanningBrief, buildAudienceSearchSubjects, buildAudienceTopicCandidates } from "./travel-audience-policy";
 import { selectTravelTopicCandidates, travelResearchContext } from "./travel-topic-quality";
 import { travelTrendBrief } from "./travel-trend-seed";
-import { buildBlogDiscoveryQueries, normalizeBlogDiscovery, type BlogDiscovery, type TopicReview } from "./travel-discovery-quality";
+import { buildBlogDiscoveryQueries, normalizeBlogDiscovery, publicQuerySubjects, type BlogDiscovery, type TopicReview } from "./travel-discovery-quality";
 import { benchmarkPlanningBrief, buildFocusedTravelTopics, buildTravelFoundation, focusedSearchSubjects, focusedTopicMinimum, matchesTripExperience } from "./experience-topic-plan";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; queueBatch?: number; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[]; review?: TopicReview };
 type ResearchSource = { url: string; title: string };
@@ -388,14 +388,21 @@ export default function IndependentTravelSeries() {
     updateStatus("실제 검색 제안과 웹 출처를 확인하고 있어요.");
     try {
       const focused = usesFocusedTopics(trip);
-      const subjects = buildAudienceSearchSubjects(trip, focusedSearchSubjects(trip.details));
+      let publicSubjects=focusedSearchSubjects(trip.details);
+      if(trip.details.trim()){
+        try{
+          const planned=await fetch("/api/openai/travel-research",{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.timeout(15000),body:JSON.stringify({mode:"query-plan",query:JSON.stringify({country:destination.country,region:destination.region,audience:trip.travelers,details:trip.details})})});
+          if(planned.ok)publicSubjects=[...new Set([...publicQuerySubjects(await planned.json()),...publicSubjects])].slice(0,4);
+        }catch{/* Continue with actual general search and explicit known public subjects. */}
+      }
+      const subjects = buildAudienceSearchSubjects(trip, publicSubjects);
       const keywordQuery = new URLSearchParams({ region: destination.region, hotel: trip.hotel });
       if (focused || subjects.length > 0) keywordQuery.set("focused", "1");
       for (const subject of subjects) keywordQuery.append("subject", subject);
       const [keywordResult] = await Promise.allSettled([fetch("/api/travel-keywords?" + keywordQuery)]);
       const observed = keywordResult.status === "fulfilled" && keywordResult.value.ok
         ? ((await keywordResult.value.json()) as { signals: SearchSignal[] }).signals : [];
-      const queries=buildBlogDiscoveryQueries(trip,observed,focusedSearchSubjects(trip.details));
+      const queries=buildBlogDiscoveryQueries(trip,observed,publicSubjects);
       const blogDiscovery=await Promise.all(queries.map(async(query,index)=>{
         try{const response=await fetch("/api/naver/blog-search?"+new URLSearchParams({query}),{signal:AbortSignal.timeout(8000)});return normalizeBlogDiscovery(query,index,response.ok?await response.json():null);}catch{return normalizeBlogDiscovery(query,index,null);}
       }));
