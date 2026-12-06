@@ -163,6 +163,7 @@ function TopicDetails({ topic, regionLabel }: { topic: ProjectTopic; regionLabel
     </div>
     <p className="mt-1 text-sm font-medium">{topic.title}</p>
     <p className="mt-1 text-xs text-slate-600">{topic.review?.demand==="observed"?"검색 근거·편집 검수 통과":topic.review?"출처 기반 추가 조사 후보":"기존 글감 · 검색 적합성 별도 확인"}{topic.review&&` · ${topic.review.reason}`}</p>
+    {!!topic.review?.blogEvidence?.length&&<details className="mt-1 text-xs text-slate-600"><summary>참고 검색 결과</summary>{topic.review.blogEvidence.map(sample=><p key={sample.url}><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.title}</a> · {sample.query} 정확도순 {sample.rank}위 표본</p>)}</details>
     {topic.search ? <p className="mt-1 text-xs text-slate-600">
       {topic.search.provider === "naver" ? "네이버 연관검색어" : "Google 검색 제안"} · {topic.search.keyword}
       {topic.search.provider === "naver" && (topic.search.pc !== undefined || topic.search.mobile !== undefined) &&
@@ -679,7 +680,7 @@ export default function TripDashboard({ topicsFor, publishedFor, onWrite, onSetQ
         </div>}
         {research?.tripContext && <p className="mb-2 text-sm font-medium text-slate-700">입력한 여행 조건 · {research.tripContext}</p>}
         {research?.message && <p className="mb-3 rounded-xl bg-sky-50 p-3 text-sm text-blue-950" role="status">{research.message}</p>}
-        {!!research?.blogDiscovery?.length && <details className="mb-3 rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-medium">실제 네이버 블로그 검색 표본 (정확도순, 조회·판매 순위 아님)</summary>{research.blogDiscovery.map(item=><div key={item.query} className="mt-3"><p className="font-medium">{item.query} · {item.status==="ok"?`${item.samples.length}건`:item.status==="empty"?"결과 없음":"연결 실패"}</p>{item.samples.map(sample=><p key={sample.id} className="mt-1 text-xs"><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.rank}. {sample.title}</a> {sample.postDate}</p>)}</div>)}</details>}
+        {!!research?.blogDiscovery?.length && <details className="mb-3 rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-medium">실제 네이버 블로그 검색 표본 (정확도순, 조회·판매 순위 아님)</summary>{research.blogDiscovery.map(item=><div key={item.query} className="mt-3"><p className="font-medium">{item.query} · {item.checkedAt?new Date(item.checkedAt).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"}):"조회일 미확인"} · {item.status==="ok"?`${item.samples.length}건`:item.status==="empty"?"결과 없음":"연결 실패"}</p>{item.samples.map(sample=><p key={sample.id} className="mt-1 text-xs"><a href={sample.url} target="_blank" rel="noreferrer" className="text-blue-800 underline">{sample.rank}. {sample.title}</a> {sample.postDate}</p>)}</div>)}</details>}
         {!!research?.sources.length && <details className="mb-3 text-sm text-blue-800"><summary>웹 조사 출처</summary>
           <ul className="mt-2 space-y-1">{research.sources.map(({ url, title }) => <li key={url}><a className="underline" href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
         </details>}
