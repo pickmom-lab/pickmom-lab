@@ -561,6 +561,7 @@ export default function IndependentTravelSeries() {
       })))}
       publishedFor={item => linked(item).reduce((sum, series) => sum + series.topics.filter(topic => topic.status === "완료").length, 0)}
       onCreatePlan={createDestinationPlan}
+      hasPlan={item => currentWorkspace.current.series.some(series => series.destinationId === item.id)}
       onSetQueued={setTopicsQueued}
       onDeletePlan={deleteDestinationPlan}
       activityFor={item => projectActivity(workspace, item.id)}
