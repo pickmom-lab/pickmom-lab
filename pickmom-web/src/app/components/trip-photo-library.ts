@@ -113,3 +113,20 @@ export function saveTripPhoto(photo: TripPhoto) {
 export function deleteTripPhoto(id: string) {
   return transact("photos", "readwrite", store => store.delete(id));
 }
+
+/** Selected personal photos are attached before starting the planning job. Stable IDs permit safe retry. */
+export async function saveTripPhotosForDestination(destination:TripDestination,photos:readonly {id:string;file:File}[]) {
+  if(!photos.length)return;
+  const db=await openLibrary();
+  try {
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(["destinations","photos"],"readwrite");
+      tx.objectStore("destinations").put(destination);
+      const store=tx.objectStore("photos");
+      for(const photo of photos)store.put({id:photo.id,destinationId:destination.id,file:photo.file,source:"직접 촬영",sourceUrl:"",permission:""} satisfies TripPhoto);
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error);
+      tx.onerror=()=>reject(tx.error);
+    });
+  } finally {db.close();}
+}

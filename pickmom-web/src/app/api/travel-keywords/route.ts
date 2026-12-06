@@ -76,5 +76,12 @@ export async function GET(request: NextRequest) {
       if (!previous || (signal.provider === "naver" && (previous.provider !== "naver" || (!hasCounts(previous) && hasCounts(signal))))) distinct.set(key, signal);
     }
   }
-  return NextResponse.json({ signals: [...distinct.values()].slice(0, 60) });
+  const monthly=(s:SearchSignal)=>{const count=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)?v:typeof v==="string"&&/^\d+$/.test(v)?Number(v):undefined;const pc=count(s.pc),mobile=count(s.mobile);return s.provider==="naver"&&pc!==undefined&&mobile!==undefined?pc+mobile:-1;};
+  const measured=[...distinct.values()].filter(s=>monthly(s)>=0).sort((a,b)=>monthly(b)-monthly(a));
+  const other=[...distinct.values()].filter(s=>monthly(s)<0);
+  // Reserve room for both sources; do not let a broad high-volume keyword list crowd out suggestions.
+  const suggestions=other.filter(s=>s.provider==="google"),naverUnknown=other.filter(s=>s.provider==="naver");
+  const chosen=[...measured.slice(0,65),...suggestions.slice(0,30),...naverUnknown.slice(0,5)];
+  const selected=new Set(chosen.map(s=>topicKey(s.keyword)));
+  return NextResponse.json({ signals: [...chosen,...[...measured,...other].filter(s=>!selected.has(topicKey(s.keyword)))].slice(0,100) });
 }

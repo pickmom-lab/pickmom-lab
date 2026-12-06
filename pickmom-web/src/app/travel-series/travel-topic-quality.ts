@@ -1,10 +1,19 @@
 import type { Trip } from "./travel-plan";
+import type { TopicReview } from "./travel-discovery-quality";
 
-type Candidate = { id: string; title: string; keyword?: string; note?: string; search?: { keyword: string; provider: string; pc?: string | number; mobile?: string | number }; evidence?: readonly { url: string }[] };
+type Candidate = { id: string; title: string; keyword?: string; note?: string; search?: { keyword: string; provider: string; pc?: string | number; mobile?: string | number }; evidence?: readonly { url: string }[]; review?: TopicReview };
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 export function travelResearchContext(trip: Trip) {
   return JSON.stringify([trip.region.trim(), trip.hotel.trim(), trip.season.trim(), [...trip.travelers].sort(), trip.details.trim(), trip.routeOrigin?.trim() ?? "", trip.itinerary ?? [], trip.trend ?? null]);
+}
+
+/** Short deterministic fingerprint: not a security or identity hash. */
+export function travelTopicContextKey(trip:Trip){
+  const value=travelResearchContext(trip);
+  let a=2166136261,b=5381;
+  for(let i=0;i<value.length;i++){const n=value.charCodeAt(i);a=Math.imul(a^n,16777619);b=Math.imul(b,33)^n;}
+  return (a>>>0).toString(16)+"-"+(b>>>0).toString(16);
 }
 
 /** Applies to newly generated recommendations, never to manually approved or published work. */
@@ -45,11 +54,13 @@ export function measuredMonthlyDemand(topic: Candidate): number | undefined {
 
 /** Exact duplicate control and evidence-first sorting; no fabricated quota fill. */
 export function selectTravelTopicCandidates<T extends Candidate>(trip: Trip, candidates: readonly T[], protectedTopics: readonly Candidate[] = []): T[] {
-  const used = new Set(protectedTopics.flatMap(topic => [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title)]));
-  const eligible = candidates.filter(topic => matchesTravelAudience(trip, topic));
-  const ranked = [...eligible].sort((a, b) => travelTopicEvidenceLevel(b) - travelTopicEvidenceLevel(a) || (measuredMonthlyDemand(b) ?? -1) - (measuredMonthlyDemand(a) ?? -1));
+  const used = new Set(protectedTopics.flatMap(topic => [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title), topic.review?.decisionKey ? "decision:"+normalize(topic.review.decisionKey) : ""]));
+  const contextKey=travelTopicContextKey(trip);
+  const eligible = candidates.filter(topic => matchesTravelAudience(trip, topic) && (!topic.id.startsWith("evidence-web-") || topic.review?.version===1) && (!topic.review?.contextKey||topic.review.contextKey===contextKey));
+  const reviewRank=(topic:Candidate)=>topic.review?.demand==="observed"?2:topic.review?.version===1?1:0;
+  const ranked = [...eligible].sort((a, b) => reviewRank(b)-reviewRank(a) || travelTopicEvidenceLevel(b) - travelTopicEvidenceLevel(a) || (measuredMonthlyDemand(b) ?? -1) - (measuredMonthlyDemand(a) ?? -1));
   return ranked.filter(topic => {
-    const keys = [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title)].filter(Boolean);
+    const keys = [topic.id, normalize(topic.title), normalize(topic.keyword ?? topic.title), topic.review?.decisionKey ? "decision:"+normalize(topic.review.decisionKey) : ""].filter(Boolean);
     if (!keys.length || !normalize(topic.title) || keys.some(key => used.has(key))) return false;
     keys.forEach(key => used.add(key));
     return true;

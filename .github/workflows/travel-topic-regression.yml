@@ -4,18 +4,38 @@ on:
     paths:
       - 'pickmom-web/src/app/travel-series/**'
       - 'pickmom-web/src/app/api/travel-keywords/**'
+      - 'pickmom-web/src/app/api/openai/travel-research/**'
+      - 'pickmom-web/src/app/api/naver/blog-search/**'
       - 'pickmom-web/src/app/components/trip-dashboard.tsx'
+      - 'pickmom-web/src/app/components/travel-topic-board.tsx'
       - 'pickmom-web/src/app/components/travel-datalab-top500.tsx'
       - 'pickmom-web/src/app/components/travel-tripdamoa-reference.tsx'
       - 'pickmom-web/src/app/components/travel-photo-correction.ts'
       - 'pickmom-web/src/app/components/travel-draft-preview.tsx'
       - 'pickmom-web/tests/travel-*.test.mjs'
+      - 'pickmom-web/tests/travel-*.browser.mjs'
+      - 'pickmom-web/src/app/components/trip-photo-library.ts'
       - '.github/workflows/travel-topic-regression.yml'
+      - 'pickmom-web/package.json'
+      - 'pickmom-web/package-lock.json'
   push:
-    branches: [feature/travel-topic-stability-v1, feature/travel-datalab-top500]
+    branches: [feature/travel-topic-stability-v1, feature/travel-datalab-top500, feature/travel-trend-quick-import]
 permissions:
   contents: read
 jobs:
+  production-dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: pickmom-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check critical production dependency advisories
+        run: npm audit --omit=dev --audit-level=critical
   topic-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -27,9 +47,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-strip-types --test tests/travel-audience-policy.test.mjs tests/travel-topic-quality.test.mjs tests/travel-datalab-top500.test.mjs tests/travel-trend-photo.test.mjs
+      - run: node --experimental-strip-types --test tests/travel-audience-policy.test.mjs tests/travel-topic-quality.test.mjs tests/travel-datalab-top500.test.mjs tests/travel-trend-photo.test.mjs tests/travel-trend-paste.test.mjs tests/travel-discovery-quality.test.mjs tests/travel-topic-board.test.mjs
   app-check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
@@ -45,3 +65,18 @@ jobs:
       - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm run build
+      - name: Install browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pickmom-browser" --no-save --package-lock=false playwright@1.57.0
+          "$RUNNER_TEMP/pickmom-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Mobile registration browser regression (external APIs mocked)
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pickmom-browser.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true; cat /tmp/pickmom-browser.log' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/travel-series >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/travel-series >/dev/null
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/pickmom-browser/node_modules/playwright/index.mjs" node tests/travel-registration.browser.mjs

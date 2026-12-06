@@ -3,6 +3,7 @@ export type TravelTrendSeed = {
   source: "naver-top500" | "tripdamoa";
   sourceUrl: string;
   asOf: string;
+  dateBasis?: "source" | "import";
   country: string;
   region: string;
   keywords: string[];
@@ -21,7 +22,7 @@ export function makeTravelTrendSeed(input: TravelTrendSeed): TravelTrendSeed {
   const valid=(value:number|undefined)=>typeof value==="number"&&Number.isFinite(value)&&value>=0?value:undefined;
   return {
     source, sourceUrl:source==="tripdamoa"?TRIPDAMOA_URL:NAVER_RANK_URL,
-    asOf,country:country.trim().slice(0,60),region:region.trim().slice(0,80),
+    asOf,dateBasis:input.dateBasis==="import"?"import":undefined,country:country.trim().slice(0,60),region:region.trim().slice(0,80),
     keywords:[...new Set(input.keywords.map(word=>word.trim().slice(0,120)).filter(Boolean))].slice(0,5),
     popularityRank:valid(input.popularityRank),searchInterest:valid(input.searchInterest),
     growthPercent:valid(input.growthPercent),top100Count:valid(input.top100Count),
@@ -35,7 +36,7 @@ export function trendForDestination(seed:TravelTrendSeed|undefined,country:strin
 export function travelTrendBrief(seed?:TravelTrendSeed):string {
   if(!seed)return "";
   return [
-    "별도 트렌드 조사 신호(사용자의 방문·구매 경험이 아님): "+seed.source+" "+seed.asOf+" "+seed.sourceUrl,
+    "별도 트렌드 조사 신호(사용자의 방문·구매 경험이 아님): "+seed.source+" "+(seed.dateBasis==="import"?"붙여넣은 날짜(원본 집계일 미확인) ":"출처 기준일 ")+seed.asOf+" "+seed.sourceUrl,
     "국가/지역 "+seed.country+" "+seed.region,
     seed.popularityRank!==undefined?"출처의 순위 "+seed.popularityRank:"",
     seed.searchInterest!==undefined?"오사카=100 상대 검색 관심도 "+seed.searchInterest:"",
