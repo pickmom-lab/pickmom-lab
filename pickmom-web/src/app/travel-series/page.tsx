@@ -18,6 +18,7 @@ import { travelTrendBrief } from "./travel-trend-seed";
 import { hasTopicKeyword } from "./travel-topic-board";
 import { buildBlogDiscoveryQueries, normalizeBlogDiscovery, publicQuerySubjects, benchmarkQueries, relevantTravelSignals, type BlogDiscovery, type TopicReview } from "./travel-discovery-quality";
 import { benchmarkTitleCounts } from "./benchmark-title-counts";
+import { suggestedRegions } from "../components/trip-geography";
 import { benchmarkPlanningBrief, buildFocusedTravelTopics, buildTravelFoundation, focusedSearchSubjects } from "./experience-topic-plan";
 type Topic = { id: string; title: string; kind: Kind; status: "예정" | "완료"; note: string; stage?: string; generated?: boolean; edited?: boolean; priority?: boolean; queueBatch?: number; keyword?: string; reviewFocus?: string; search?: SearchSignal; evidence?: TopicSource[]; review?: TopicReview };
 type ResearchSource = { url: string; title: string };
@@ -398,7 +399,7 @@ export default function IndependentTravelSeries() {
       const counts=regionalCounts?.some(n=>n>0)?regionalCounts:benchmarkTitleCounts[destination.country];
       const queries=[...buildBlogDiscoveryQueries(trip,rawSignals,publicSubjects).map(query=>({query,author:undefined as string|undefined})),...benchmarkQueries(trip.region,counts)];
       const blogDiscovery=await Promise.all(queries.map(async({query,author},index)=>{
-        const benchmark=author?{author,region:trip.region}:undefined;
+        const benchmark={author,region:trip.region,hotel:trip.hotel,aliases:destination.scope==="country"?suggestedRegions(destination.country):[]};
         try{const response=await fetch("/api/naver/blog-search?"+new URLSearchParams({query}),{signal:AbortSignal.timeout(8000)});return normalizeBlogDiscovery(query,index,response.ok?await response.json():null,benchmark);}catch{return normalizeBlogDiscovery(query,index,null,benchmark);}
       }));
       const blogSamples=blogDiscovery.flatMap(item=>item.samples);
