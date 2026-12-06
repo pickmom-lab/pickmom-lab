@@ -63,7 +63,7 @@ export function acceptTopicReviews<T extends ReviewCandidate>(candidates:T[],raw
     if(!item||typeof item.id!=="string"||counts.get(item.id)!==1||seenIds.has(item.id)||item.accept!==true||typeof item.reason!=="string"||!item.reason.trim()||typeof item.decisionKey!=="string"||!item.decisionKey.trim()||!Array.isArray(item.blogSampleIds))return [];
     const candidate=byId.get(item.id);
     if(!candidate||!safeUrl(candidate.source?.url))return [];
-    const ids=[...new Set(item.blogSampleIds.filter((id:unknown):id is string=>typeof id==="string"))];
+    const ids=[...new Set<string>((item.blogSampleIds as unknown[]).filter((id):id is string=>typeof id==="string"))];
     if(ids.some(id=>!sampleIds.has(id)))return [];
     const decision=key(item.decisionKey);
     if(!decision||decisions.has(decision))return [];
