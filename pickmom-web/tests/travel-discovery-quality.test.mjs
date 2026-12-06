@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {buildBlogDiscoveryQueries,normalizeBlogDiscovery,acceptTopicReviews} from "../src/app/travel-series/travel-discovery-quality.ts";
+import {buildBlogDiscoveryQueries,normalizeBlogDiscovery,acceptTopicReviews,publicQuerySubjects} from "../src/app/travel-series/travel-discovery-quality.ts";
 import {selectTravelTopicCandidates} from "../src/app/travel-series/travel-topic-quality.ts";
 const trip=(region,travelers=[],details="",season="")=>({region,travelers,details,season,hotel:""});
 test("same query strategy adapts across destinations and selected readers without forced activities",()=>{
@@ -55,4 +55,9 @@ test("unreviewed legacy web candidates excluded, protected user work and reviewe
   const protectedCopy={...old,id:"protected"};
   assert.equal(selectTravelTopicCandidates(trip("하와이"),[old,candidate],[protectedCopy]).length,1);
   assert.equal(protectedCopy.title,old.title);
+});
+
+test("public note query plan is limited and rejects obvious personal identifiers",()=>{
+  assert.deepEqual(publicQuerySubjects({subjects:["별 관측 투어","01012345678","예약번호 123","헬기 투어","골프"]}),["별 관측 투어","헬기 투어"]);
+  assert.deepEqual(publicQuerySubjects({subjects:["https://example.com","메일@test.com",""]}),[]);
 });
