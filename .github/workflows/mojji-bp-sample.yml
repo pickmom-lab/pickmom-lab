@@ -1,0 +1,98 @@
+name: One-time mojji486 BP title sample
+on:
+  push:
+    branches: [analysis/mojji-bp-20261207]
+    paths: ['.github/workflows/mojji-bp-sample.yml']
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Analyze bounded public Naver search API samples
+        run: |
+          node --input-type=module <<'NODE'
+          const base="https://pickmom-lab.vercel.app/api/naver/blog-search?";
+          const author="mojji486_";
+          const regions=["일본","오사카","후쿠오카","도쿄","삿포로","오키나와","베트남","나트랑","푸꾸옥","다낭","호주","시드니","멜버른","하와이","괌","홍콩","대만","태국","방콕","치앙마이","필리핀","세부","싱가포르","스페인","바르셀로나","프랑스","이탈리아","영국","스위스","중국","장가계","말레이시아","발리","미국"];
+          const queries=[...regions.map(r=>r+" 여행"),"여행 패키지","여행 에어텔","여행 호텔 조식","여행 투어 예약","여행 입장권 할인","여행 공항 픽업","여행 쇼핑 기념품","여행 날씨 옷차림","여행 할인코드","여행 마사지","여행 골프","여행 자유여행 일정","여행 12월","여행 1월","여행 7월","여행 8월"];
+          const rows=new Map(), results=[];
+          function idFromUrl(link){
+            try{
+              const u=new URL(link);
+              if(!["blog.naver.com","m.blog.naver.com"].includes(u.hostname))return "";
+              const path=u.pathname.split("/").filter(Boolean);
+              const a=u.searchParams.get("blogId")||path[0],n=u.searchParams.get("logNo")||path[1];
+              return a===author&&/^\d+$/.test(n||"")?n:"";
+            }catch{return "";}
+          }
+          const categoryRules=[
+            ["패키지·에어텔",/패키지|에어텔|노옵션|노팁|노쇼핑|여행사/],
+            ["숙소",/호텔|리조트|숙소|풀빌라|스위트|료칸|객실|조식/],
+            ["투어·체험",/투어|크루즈|스노[클쿨]|돌핀|헬기|와이너리|골프|래프팅|다이빙|호핑|스키|체험/],
+            ["입장권·패스",/입장권|티켓|패스|유니버설|디즈니|케이블카/],
+            ["교통·이동",/항공권|픽업|샌딩|공항|셔틀|렌터카|렌트카|교통|기차|버스|택시|이동/],
+            ["쇼핑·맛집·마사지",/쇼핑|기념품|마트|맛집|식당|카페|마사지|스파|먹거리|레스토랑/],
+            ["일정·준비·시즌",/날씨|옷차림|준비물|일정|코스|경비|비자|환전|이심|유심|로밍|여행지|가볼만/],
+            ["프로모션",/할인코드|쿠폰|특가|할인/]
+          ];
+          const intentRules=[
+            ["가격·비용",/가격|비용|요금|경비|만원|최저가|총액|가성비/],
+            ["예약·구매",/예약|예매|구매|신청|발권/],
+            ["추천·선택",/추천|비교|고르는|어디|가성비|베스트/],
+            ["할인·혜택",/할인|쿠폰|특가|프로모션|혜택|할인코드/],
+            ["이용조건·준비",/시간|복장|준비물|옷차림|위치|주소|방법|가는법|가는 법|포함|조건|꿀팁|주차/],
+            ["후기 표현",/후기|리얼|내돈내산|다녀온|다녀왔/],
+            ["대상·동행",/가족|아이랑|아이와|부모님|커플|신혼|칠순|대가족/],
+            ["월·계절",/(?:[1-9]|1[0-2])월|여름|겨울|봄|가을|우기|건기/]
+          ];
+          const related=/여행|관광|호텔|리조트|숙소|조식|투어|크루즈|패스|입장권|항공권|공항|픽업|샌딩|렌터카|렌트카|쇼핑|마사지|스파|와이너리|스노[클쿨]|돌핀|골프|날씨|옷차림|패키지|에어텔|료칸|티켓|가볼만|케이블카|여행자보험|유심|이심|로밍/;
+          for(let i=0;i<queries.length;i+=4){
+            await Promise.all(queries.slice(i,i+4).map(async q=>{
+              try{
+                const resp=await fetch(base+new URLSearchParams({query:q+" "+author}),{signal:AbortSignal.timeout(15000)});
+                const d=await resp.json();
+                const items=Array.isArray(d.items)?d.items:[];
+                let matched=0, eligible=0;
+                for(const item of items){
+                  const id=idFromUrl(item.link); if(!id)continue;matched++;
+                  const date=String(item.postDate||"");
+                  const title=String(item.title||"").trim();
+                  if(!/^\d{8}$/.test(date)||date<"20231205"||date>"20261207"||!title||!related.test(title))continue;
+                  eligible++;
+                  const existing=rows.get(id);
+                  if(existing){existing.queries.push(q);continue;}
+                  const cats=categoryRules.filter(([,re])=>re.test(title)).map(([n])=>n);
+                  const intents=intentRules.filter(([,re])=>re.test(title)).map(([n])=>n);
+                  const ds=regions.filter(r=>title.includes(r));
+                  const snip=String(item.description||"");
+                  rows.set(id,{id,date,title,url:"https://blog.naver.com/"+author+"/"+id,queries:[q],cats,intents,regions:ds,disclosureHint:/수수료|일정액의|제휴 링크|제휴링크|경제적 대가|원고료|협찬|광고비|제공받/.test(snip)});
+                }
+                results.push({q,status:resp.status,returned:items.length,matched,eligible});
+              }catch(e){results.push({q,status:0,returned:0,matched:0,eligible:0});}
+            }));
+          }
+          const data=[...rows.values()].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+          const count=(fn)=>data.reduce((m,r)=>{for(const k of fn(r))m[k]=(m[k]||0)+1;return m;},{});
+          const byYear=count(r=>[r.date.slice(0,4)]);
+          const byMonth=count(r=>[r.date.slice(0,6)]);
+          const byCalendarMonth=count(r=>[r.date.slice(4,6)]);
+          const categories=count(r=>r.cats.length?r.cats:["기타"]);
+          const primary=count(r=>[r.cats[0]||"기타"]);
+          const intents=count(r=>r.intents);
+          const destinations=count(r=>r.regions);
+          const titleChars=data.map(r=>[...r.title].length).sort((a,b)=>a-b);
+          const titleStats={mean:data.length?Math.round(titleChars.reduce((s,n)=>s+n,0)/data.length*10)/10:0,median:data.length?titleChars[Math.floor(titleChars.length/2)]:0,truncated:data.filter(r=>/\.{2,}|…/.test(r.title)).length};
+          console.log("BP_SUMMARY "+JSON.stringify({queries:queries.length,success:results.filter(r=>r.status===200).length,returned:results.reduce((s,r)=>s+r.returned,0),matched:results.reduce((s,r)=>s+r.matched,0),eligible:results.reduce((s,r)=>s+r.eligible,0),unique:data.length,first:data.at(-1)?.date,last:data[0]?.date,byYear,byMonth,byCalendarMonth,categories,primary,intents,destinations,titleStats,disclosureHint:data.filter(r=>r.disclosureHint).length}));
+          console.log("BP_QUERY_RESULTS "+JSON.stringify(results));
+          for(const [name] of categoryRules){
+            const matches=data.filter(r=>r.cats.includes(name));
+            console.log("BP_EXAMPLES "+JSON.stringify({name,items:matches.slice(0,3).map(({date,title,url,intents})=>({date,title,url,intents}))}));
+          }
+          const compact=data.map(({id,date,cats,intents,regions,disclosureHint})=>({id,date,cats,intents,regions,disclosureHint}));
+          for(let i=0;i<compact.length;i+=30)console.log("BP_ROWS "+JSON.stringify(compact.slice(i,i+30)));
+          NODE
